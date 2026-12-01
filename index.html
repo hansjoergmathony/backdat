@@ -1,0 +1,1953 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Backdat — Artisanale Brot-Web-App · Deutsche Mehltypen</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            display: ['Fraunces', 'Georgia', 'serif'],
+          },
+          colors: {
+            cream: '#FAF7F2',
+            surface: '#FFFDF9',
+            sand: '#F2EAE0',
+            oat: '#E5D8C7',
+            espresso: '#231914',
+            slateInk: '#4A3E37',
+            mutedInk: '#786960',
+            crust: '#9A4E1A',
+            crustDark: '#783B12',
+            crustLight: '#F9ECE2',
+            sage: '#3A614A',
+            sageLight: '#E7F0EA',
+            amberWarn: '#94520B',
+            amberLight: '#FEF2DC',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #FAF7F2;
+      color: #231914;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    .font-display {
+      font-family: 'Fraunces', Georgia, serif;
+    }
+    ::-webkit-scrollbar {
+      height: 6px;
+      width: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F2EAE0;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #C9B7A3;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-crust/20 selection:text-crustDark">
+
+  <!-- Toast-Mitteilungsleiste (ohne alert()) -->
+  <div id="toastBanner" class="fixed bottom-4 right-4 z-50 hidden max-w-sm rounded-xl bg-espresso text-surface px-4 py-3 text-xs sm:text-sm font-medium shadow-lg border border-oat/20 transition-all">
+    <span id="toastMessage">Gespeichert</span>
+  </div>
+
+  <!-- Haupt-Container -->
+  <div id="app" class="min-h-screen flex flex-col">
+
+    <!-- 1. TOP-BAR & GLOBALE STEUERUNG -->
+    <header class="sticky top-0 z-30 bg-surface/95 backdrop-blur border-b border-oat shadow-xs">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5">
+
+          <!-- Brand & Untertitel -->
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <!-- Handgefertigtes Bäcker-SVG-Logo -->
+              <div class="w-10 h-10 rounded-xl bg-espresso text-surface flex items-center justify-center shadow-xs shrink-0">
+                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M4 15c0-4.5 3.6-8 8-8s8 3.5 8 8v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2z"></path>
+                  <path d="M9 11.5l1.5 2"></path>
+                  <path d="M12 10.5l1.5 2.5"></path>
+                  <path d="M15 11.5l1 2"></path>
+                </svg>
+              </div>
+              <div>
+                <div class="flex items-center gap-2">
+                  <h1 class="font-display text-2xl font-bold tracking-tight text-espresso">Backdat</h1>
+                  <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-crustLight text-crust border border-crust/25">
+                    Hobbybäcker
+                  </span>
+                </div>
+                <p class="text-xs text-mutedInk">Artisanale Brot-Web-App · Deutsche Mehltypen</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Modus-Umschalter & Ofen-Profil-Auswahl -->
+          <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3">
+
+            <!-- Modus Switch -->
+            <div class="inline-flex rounded-xl bg-sand p-1 border border-oat self-start sm:self-auto" role="tablist" aria-label="Erstellungsmodus">
+              <button
+                id="modeBtnGoal"
+                type="button"
+                role="tab"
+                aria-selected="true"
+                class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer bg-espresso text-surface shadow-2xs"
+              >
+                Zielbasiert
+              </button>
+              <button
+                id="modeBtnIngredients"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer text-slateInk hover:text-espresso"
+              >
+                Zutatenbasiert (Reverse)
+              </button>
+            </div>
+
+            <!-- Ofen-Profil Selektor -->
+            <div class="flex items-center gap-2 bg-sand border border-oat rounded-xl px-3 py-1.5">
+              <label for="ovenSelect" class="text-xs font-semibold text-slateInk whitespace-nowrap">
+                Ofen-Profil:
+              </label>
+              <select
+                id="ovenSelect"
+                class="bg-transparent text-xs sm:text-sm font-medium text-espresso focus:outline-none cursor-pointer pr-1"
+              >
+                <option value="dutch_oven" selected>Gusseisentopf (~10 % Verlust)</option>
+                <option value="baking_steel">Backstahl / Stein (~12 % Verlust)</option>
+                <option value="sheet_steam">Haushaltsblech + Dampf (~14 % Verlust)</option>
+              </select>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- HINWEIS-BANNER FÜR FACHLICHE ANNAHMEN -->
+    <div class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4">
+      <div class="rounded-xl bg-sand/85 border border-oat px-4 py-2.5 text-xs text-slateInk flex flex-wrap items-center justify-between gap-2">
+        <span>
+          <strong class="font-semibold text-espresso">Fachliche Einordnung:</strong>
+          Ausbackverluste (~10–14 %) und Gärzeiten sind Richtwerte für den Haushaltsofen bei ca. 22 °C Raumtemperatur; Sauerteig-Aktivität, Mehlfrische und Ofenverhalten können Zeiten und Wasseraufnahme beeinflussen.
+        </span>
+        <span class="text-mutedInk font-medium">Zielgewicht = fertiges Brot</span>
+      </div>
+    </div>
+
+    <!-- HAUPTBEREICH: 2-SPALTIGES LAYOUT -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- LINKE SPALTE: EINGABEMASKE & GESPEICHERTE REZEPTE (5 von 12 Spalten) -->
+        <section class="lg:col-span-5 space-y-5" aria-label="Rezeptparameter und Vorräte">
+
+          <!-- MODUS 1: ZIELBASIERTE ERSTELLUNG -->
+          <div id="goalPanel" class="bg-surface rounded-2xl border border-oat shadow-xs p-5 sm:p-6 space-y-5">
+            <div class="border-b border-oat pb-3.5">
+              <div class="flex items-center justify-between gap-2">
+                <h2 class="font-display text-xl font-bold text-espresso">Zielbasierte Erstellung</h2>
+                <span class="text-xs font-medium px-2.5 py-1 rounded-full bg-sand text-slateInk">Fertiges Brot</span>
+              </div>
+              <p class="text-xs sm:text-sm text-mutedInk mt-1">
+                Wähle das gewünschte Endgewicht des fertigen Brotes sowie Krume, Kruste, Säure und Zeitfenster.
+              </p>
+            </div>
+
+            <!-- 1. Fertiges Brotgewicht + Feinjustierung -->
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between">
+                <label for="goalWeightSlider" class="block text-xs font-bold uppercase tracking-wider text-slateInk">
+                  1. Fertiges Brotgewicht
+                </label>
+                <span id="goalWeightReadout" class="text-xs font-bold text-crust bg-crustLight px-2.5 py-0.5 rounded-full border border-crust/20">
+                  750 g
+                </span>
+              </div>
+              <div class="grid grid-cols-3 gap-2.5" id="weightOptions">
+                <button type="button" data-weight="500" class="goal-weight-btn py-2 px-3 rounded-xl border text-sm font-semibold transition-all cursor-pointer border-oat bg-cream text-slateInk hover:border-crust/60">
+                  500 g
+                </button>
+                <button type="button" data-weight="750" class="goal-weight-btn py-2 px-3 rounded-xl border text-sm font-semibold transition-all cursor-pointer border-crust bg-crust text-surface shadow-2xs">
+                  750 g
+                </button>
+                <button type="button" data-weight="1000" class="goal-weight-btn py-2 px-3 rounded-xl border text-sm font-semibold transition-all cursor-pointer border-oat bg-cream text-slateInk hover:border-crust/60">
+                  1000 g
+                </button>
+              </div>
+              <!-- Feinjustierung -->
+              <div class="pt-1 flex items-center gap-3">
+                <span class="text-[11px] text-mutedInk whitespace-nowrap">Feinjustierung (400–1500 g):</span>
+                <input
+                  id="goalWeightSlider"
+                  type="range"
+                  min="400"
+                  max="1500"
+                  step="25"
+                  value="750"
+                  aria-label="Fertiges Brotgewicht feinjustieren"
+                  class="w-full accent-crust cursor-pointer"
+                />
+              </div>
+            </div>
+
+            <!-- 2. Kruste & Bräunung -->
+            <div class="space-y-2">
+              <label class="block text-xs font-bold uppercase tracking-wider text-slateInk">
+                2. Kruste & Bräunung
+              </label>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2" id="crustOptions">
+                <button type="button" data-crust="light_gold" class="goal-crust-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer border-oat bg-cream text-slateInk hover:border-crust/60">
+                  <div class="text-xs font-bold">Hell-Gold</div>
+                  <div class="text-[11px] text-mutedInk mt-0.5">Mild, zart gebräunt</div>
+                </button>
+                <button type="button" data-crust="chestnut" class="goal-crust-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer border-crust bg-crustLight text-espresso ring-1 ring-crust/30">
+                  <div class="text-xs font-bold text-crustDark">Kräftig-Kastanie</div>
+                  <div class="text-[11px] text-slateInk mt-0.5">Ausgewogene Röstaromen</div>
+                </button>
+                <button type="button" data-crust="rustic_dark" class="goal-crust-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer border-oat bg-cream text-slateInk hover:border-crust/60">
+                  <div class="text-xs font-bold">Rustikal-Dunkel</div>
+                  <div class="text-[11px] text-mutedInk mt-0.5">Kräftige Krustenröstung</div>
+                </button>
+              </div>
+            </div>
+
+            <!-- 3. Krume & Struktur -->
+            <div class="space-y-2">
+              <label class="block text-xs font-bold uppercase tracking-wider text-slateInk">
+                3. Krume & Struktur
+              </label>
+              <div class="grid grid-cols-1 gap-2" id="crumbOptions">
+                <button type="button" data-crumb="open_irregular" class="goal-crumb-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer border-crust bg-crustLight text-espresso ring-1 ring-crust/30 flex items-center justify-between gap-2">
+                  <div>
+                    <div class="text-xs sm:text-sm font-semibold text-crustDark">Offen & Unregelmäßig</div>
+                    <div class="text-[11px] text-slateInk">Höhere Hydratation, Weizen/Dinkel-Struktur</div>
+                  </div>
+                  <span class="text-[11px] font-semibold px-2 py-0.5 rounded bg-surface text-crustDark shrink-0">Offen</span>
+                </button>
+                <button type="button" data-crumb="even_fine" class="goal-crumb-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer border-oat bg-cream text-slateInk hover:border-crust/60 flex items-center justify-between gap-2">
+                  <div>
+                    <div class="text-xs sm:text-sm font-semibold">Gleichmäßig & Fein</div>
+                    <div class="text-[11px] text-mutedInk">Ausgewogene Porung, klassische Scheibe</div>
+                  </div>
+                  <span class="text-[11px] font-semibold px-2 py-0.5 rounded bg-sand text-slateInk shrink-0">Fein</span>
+                </button>
+                <button type="button" data-crumb="moist_dense" class="goal-crumb-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer border-oat bg-cream text-slateInk hover:border-crust/60 flex items-center justify-between gap-2">
+                  <div>
+                    <div class="text-xs sm:text-sm font-semibold">Saftig & Dicht</div>
+                    <div class="text-[11px] text-mutedInk">Roggen & Vollkorn, hohe Saftigkeit</div>
+                  </div>
+                  <span class="text-[11px] font-semibold px-2 py-0.5 rounded bg-sand text-slateInk shrink-0">Saftig</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 4. Säureprofil -->
+            <div class="space-y-2">
+              <label class="block text-xs font-bold uppercase tracking-wider text-slateInk">
+                4. Säureprofil
+              </label>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2" id="acidityOptions">
+                <button type="button" data-acidity="mild" class="goal-acidity-btn py-2 px-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer border-oat bg-cream text-slateInk hover:border-crust/60">
+                  Mild-Aromatisch
+                </button>
+                <button type="button" data-acidity="balanced" class="goal-acidity-btn py-2 px-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer border-crust bg-crust text-surface shadow-2xs">
+                  Ausgewogen-Würzig
+                </button>
+                <button type="button" data-acidity="tangy" class="goal-acidity-btn py-2 px-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer border-oat bg-cream text-slateInk hover:border-crust/60">
+                  Kräftig-Säuerlich
+                </button>
+              </div>
+            </div>
+
+            <!-- 5. Zeitfenster / Gare -->
+            <div class="space-y-2">
+              <label class="block text-xs font-bold uppercase tracking-wider text-slateInk">
+                5. Zeitfenster / Gare
+              </label>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2" id="scheduleOptions">
+                <button type="button" data-schedule="same_day" class="goal-schedule-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer border-oat bg-cream text-slateInk hover:border-crust/60">
+                  <div class="text-xs font-bold">Heute backen (Same-Day)</div>
+                  <div class="text-[11px] text-mutedInk">Komplette Gare am selben Tag</div>
+                </button>
+                <button type="button" data-schedule="cold_overnight" class="goal-schedule-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer border-crust bg-crustLight text-espresso ring-1 ring-crust/30">
+                  <div class="text-xs font-bold text-crustDark">Übernachtgare (Kaltgare)</div>
+                  <div class="text-[11px] text-slateInk">Reifung über Nacht im Kühlschrank</div>
+                </button>
+              </div>
+            </div>
+
+            <button
+              id="generateGoalBtn"
+              type="button"
+              class="w-full py-3 px-4 rounded-xl bg-crust hover:bg-crustDark text-surface font-semibold text-sm shadow-xs transition-colors cursor-pointer flex items-center justify-center gap-2"
+            >
+              <span>Zielbasiertes Rezept generieren</span>
+              <span aria-hidden="true">→</span>
+            </button>
+          </div>
+
+          <!-- MODUS 2: ZUTATENBASIERTE ERSTELLUNG (REVERSE-ENGINEERING) -->
+          <div id="ingredientsPanel" class="hidden bg-surface rounded-2xl border border-oat shadow-xs p-5 sm:p-6 space-y-5">
+            <div class="border-b border-oat pb-3.5">
+              <div class="flex items-center justify-between gap-2">
+                <h2 class="font-display text-xl font-bold text-espresso">Zutatenbasiert (Reverse)</h2>
+                <span class="text-xs font-medium px-2.5 py-1 rounded-full bg-sageLight text-sage">Vorrat & Analyse</span>
+              </div>
+              <p class="text-xs sm:text-sm text-mutedInk mt-1">
+                Trage vorhandene deutsche Mehltypen, Anstellgut (100 % Hydratation / TA 200), Hefe, Wasser und Salz ein.
+              </p>
+            </div>
+
+            <!-- Vorhandene deutsche Mehltypen -->
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <label class="block text-xs font-bold uppercase tracking-wider text-slateInk">
+                  Deutsche Mehltypen (g)
+                </label>
+                <button
+                  id="addFlourRowBtn"
+                  type="button"
+                  class="text-xs font-semibold text-crust hover:text-crustDark cursor-pointer"
+                >
+                  + Mehltyp hinzufügen
+                </button>
+              </div>
+              <div id="flourRowsContainer" class="space-y-2.5">
+                <!-- Dynamisch gerendert -->
+              </div>
+            </div>
+
+            <!-- Triebmittel -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div class="bg-cream rounded-xl p-3 border border-oat">
+                <label for="starterInput" class="block text-xs font-semibold text-espresso">
+                  Sauerteig-ASG (g)
+                </label>
+                <p class="text-[11px] text-mutedInk mb-1.5">TA 200 (1:1) → 50 % Mehl / 50 % Wasser</p>
+                <input
+                  id="starterInput"
+                  type="number"
+                  min="0"
+                  max="1500"
+                  step="5"
+                  value="100"
+                  class="w-full rounded-lg border border-oat bg-surface px-3 py-1.5 text-sm font-semibold text-espresso focus:outline-none focus:border-crust"
+                />
+              </div>
+
+              <div class="bg-cream rounded-xl p-3 border border-oat">
+                <label for="yeastInput" class="block text-xs font-semibold text-espresso">
+                  Frischhefe (g)
+                </label>
+                <p class="text-[11px] text-mutedInk mb-1.5">Optional (0 g für reinen Sauerteig)</p>
+                <input
+                  id="yeastInput"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.5"
+                  value="0"
+                  class="w-full rounded-lg border border-oat bg-surface px-3 py-1.5 text-sm font-semibold text-espresso focus:outline-none focus:border-crust"
+                />
+              </div>
+            </div>
+
+            <!-- Flüssigkeit & Salz -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="bg-cream rounded-xl p-3 border border-oat">
+                <label for="waterInput" class="block text-xs font-semibold text-espresso">
+                  Vorhandenes Wasser (ml)
+                </label>
+                <p class="text-[11px] text-mutedInk mb-1.5">Zusätzliches Schüttwasser</p>
+                <input
+                  id="waterInput"
+                  type="number"
+                  min="0"
+                  max="2500"
+                  step="5"
+                  value="310"
+                  class="w-full rounded-lg border border-oat bg-surface px-3 py-1.5 text-sm font-semibold text-espresso focus:outline-none focus:border-crust"
+                />
+              </div>
+
+              <div class="bg-cream rounded-xl p-3 border border-oat">
+                <label for="saltInput" class="block text-xs font-semibold text-espresso">
+                  Salz (g)
+                </label>
+                <p class="text-[11px] text-mutedInk mb-1.5">Richtwert ca. 1,8–2,2 % auf Mehl</p>
+                <input
+                  id="saltInput"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.5"
+                  value="10"
+                  class="w-full rounded-lg border border-oat bg-surface px-3 py-1.5 text-sm font-semibold text-espresso focus:outline-none focus:border-crust"
+                />
+              </div>
+            </div>
+
+            <!-- Live-Analyse Box -->
+            <div id="liveAnalysisBox" class="rounded-xl bg-sand border border-oat p-4 space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold uppercase tracking-wider text-slateInk">Live-Teiganalyse</span>
+                <span id="liveEstimatedBread" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-espresso text-surface">
+                  ~720 g Brot
+                </span>
+              </div>
+              <div id="liveMetricsGrid" class="grid grid-cols-2 gap-2 text-xs">
+                <!-- Gefüllt durch JS -->
+              </div>
+              <div id="liveHintsList" class="space-y-1.5">
+                <!-- Hinweise & Warnungen durch JS -->
+              </div>
+            </div>
+
+            <button
+              id="generateIngredientsBtn"
+              type="button"
+              class="w-full py-3 px-4 rounded-xl bg-sage hover:bg-sage/90 text-surface font-semibold text-sm shadow-xs transition-colors cursor-pointer flex items-center justify-center gap-2"
+            >
+              <span>Passendes Rezept generieren</span>
+              <span aria-hidden="true">→</span>
+            </button>
+          </div>
+
+          <!-- LOKAL GESPEICHERTE REZEPTE (localStorage) -->
+          <div class="bg-surface rounded-2xl border border-oat shadow-xs p-5 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <h3 class="font-display text-lg font-bold text-espresso">Gespeicherte Rezepte</h3>
+                <p class="text-[11px] text-mutedInk">Lokal im Browser gespeichert (localStorage)</p>
+              </div>
+              <button
+                id="saveRecipeBtn"
+                type="button"
+                class="px-3 py-1.5 rounded-lg bg-sand hover:bg-oat text-espresso text-xs font-semibold border border-oat cursor-pointer transition-colors"
+              >
+                + Aktuelles speichern
+              </button>
+            </div>
+            <div id="savedRecipesList" class="space-y-2">
+              <!-- Dynamisch gerendert -->
+            </div>
+          </div>
+
+        </section>
+
+        <!-- RECHTE SPALTE: FINALE REZEPT-, MENGENGERÜST- & KÜCHEN-ABLAUFANSICHT (7 von 12 Spalten) -->
+        <section class="lg:col-span-7 space-y-5" aria-label="Rezept, Einwaage und Küchen-Ablauf">
+
+          <!-- REZEPT & MENGENGERÜST -->
+          <div class="bg-surface rounded-2xl border border-oat shadow-xs p-5 sm:p-6 space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 border-b border-oat pb-4">
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <span id="recipeModeBadge" class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-crustLight text-crust border border-crust/20">
+                    Zielbasiert
+                  </span>
+                  <span id="recipeOvenBadge" class="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-sand text-slateInk">
+                    Gusseisentopf (~10 % Verlust)
+                  </span>
+                </div>
+                <h2 id="recipeTitle" class="font-display text-2xl sm:text-3xl font-bold text-espresso mt-2">
+                  Kräftig-Kastanie Offenes Brot (750 g)
+                </h2>
+                <p id="recipeSubtitle" class="text-xs sm:text-sm text-mutedInk mt-1">
+                  Krume: Offen & Unregelmäßig · Kruste: Kräftig-Kastanie · Säure: Ausgewogen-Würzig · Übernachtgare (Kaltgare)
+                </p>
+              </div>
+            </div>
+
+            <!-- Kennzahlen-Karten -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div class="rounded-xl bg-cream border border-oat p-3">
+                <div class="text-[11px] font-medium text-mutedInk">Fertiges Brot ca.</div>
+                <div id="kpiBreadWeight" class="text-lg font-bold text-espresso mt-0.5">750 g</div>
+              </div>
+              <div class="rounded-xl bg-cream border border-oat p-3">
+                <div class="text-[11px] font-medium text-mutedInk">Teiggewicht ca.</div>
+                <div id="kpiDoughWeight" class="text-lg font-bold text-espresso mt-0.5">833 g</div>
+              </div>
+              <div class="rounded-xl bg-cream border border-oat p-3">
+                <div class="text-[11px] font-medium text-mutedInk">Hydratation</div>
+                <div id="kpiHydration" class="text-lg font-bold text-crust mt-0.5">75 %</div>
+              </div>
+              <div class="rounded-xl bg-cream border border-oat p-3">
+                <div class="text-[11px] font-medium text-mutedInk">Teigausbeute</div>
+                <div id="kpiTA" class="text-lg font-bold text-espresso mt-0.5">TA 175</div>
+              </div>
+            </div>
+
+            <!-- Praxishinweise & Warnungen auf einen Blick -->
+            <div id="recipeBakerNotes" class="rounded-xl bg-amberLight/85 border border-amberWarn/25 p-3.5 text-xs text-espresso space-y-1.5">
+              <!-- Dynamisch durch JS -->
+            </div>
+
+            <!-- Einwaage-Tabelle mit Bäckerprozenten -->
+            <div class="space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slateInk">
+                  Einwaage & Bäckerprozente
+                </h3>
+                <span id="totalFlourSummary" class="text-[11px] text-mutedInk">
+                  Basis 100 % = Gesamtmehl (inkl. ASG-Mehl)
+                </span>
+              </div>
+
+              <div class="overflow-x-auto rounded-xl border border-oat">
+                <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                  <thead>
+                    <tr class="bg-sand text-slateInk border-b border-oat">
+                      <th class="py-2.5 px-3.5 font-semibold">Zutat</th>
+                      <th class="py-2.5 px-3.5 font-semibold text-right">Menge</th>
+                      <th class="py-2.5 px-3.5 font-semibold text-right">Bäcker-%</th>
+                      <th class="py-2.5 px-3.5 font-semibold">Fachliche Notiz</th>
+                    </tr>
+                  </thead>
+                  <tbody id="ingredientsTableBody" class="divide-y divide-oat bg-surface">
+                    <!-- Dynamisch gerendert -->
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- INTERAKTIVER KÜCHEN-ABLAUF & MINUTEN-TIMER -->
+          <div class="bg-surface rounded-2xl border border-oat shadow-xs p-5 sm:p-6 space-y-5">
+
+            <!-- Kopfzeile Ablauf + Küchen-Minuten-Timer -->
+            <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 border-b border-oat pb-4">
+              <div class="space-y-1.5">
+                <div class="flex items-center gap-2.5">
+                  <h3 class="font-display text-xl font-bold text-espresso">Küchen-Ablauf</h3>
+                  <button
+                    id="resetStepsBtn"
+                    type="button"
+                    class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-sand hover:bg-oat text-slateInk border border-oat cursor-pointer transition-colors"
+                  >
+                    Schritte zurücksetzen
+                  </button>
+                </div>
+                <p id="progressSummary" class="text-xs text-mutedInk">
+                  0 von 5 Schritten erledigt · 0 % Fortschritt
+                </p>
+                <!-- Fortschrittsbalken -->
+                <div class="w-full max-w-xs h-2 rounded-full bg-sand overflow-hidden border border-oat/70">
+                  <div id="progressBarFill" class="h-full bg-sage transition-all duration-300" style="width: 0%;"></div>
+                </div>
+              </div>
+
+              <!-- Küchen-Minuten-Timer -->
+              <div class="bg-espresso text-surface rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+                <div>
+                  <div id="timerLabel" class="text-[10px] uppercase tracking-wider text-oat/80 font-semibold">
+                    Küchen-Timer · Autolyse
+                  </div>
+                  <div id="timerDisplay" class="font-mono text-2xl font-bold tracking-tight tabular-nums">
+                    15:00
+                  </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button
+                    id="timerToggleBtn"
+                    type="button"
+                    class="px-3 py-1.5 rounded-lg bg-crust hover:bg-crustDark text-surface text-xs font-semibold cursor-pointer transition-colors"
+                  >
+                    Start
+                  </button>
+                  <button
+                    id="timerPlus1Btn"
+                    type="button"
+                    class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-surface text-xs font-semibold cursor-pointer transition-colors"
+                  >
+                    +1 Min
+                  </button>
+                  <button
+                    id="timerPlus5Btn"
+                    type="button"
+                    class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-surface text-xs font-semibold cursor-pointer transition-colors"
+                  >
+                    +5 Min
+                  </button>
+                  <button
+                    id="timerResetBtn"
+                    type="button"
+                    class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-surface text-xs font-medium cursor-pointer transition-colors"
+                  >
+                    Reset
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Schnelle Bäcker-Presets -->
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-semibold text-mutedInk mr-1">Bäcker-Presets:</span>
+              <button type="button" data-minutes="15" data-label="15m Autolyse" class="timer-preset-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-sand hover:bg-oat text-espresso cursor-pointer transition-colors">
+                15m Autolyse
+              </button>
+              <button type="button" data-minutes="30" data-label="30m Ruhe" class="timer-preset-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-sand hover:bg-oat text-espresso cursor-pointer transition-colors">
+                30m Ruhe
+              </button>
+              <button type="button" data-minutes="45" data-label="45m Gare" class="timer-preset-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-sand hover:bg-oat text-espresso cursor-pointer transition-colors">
+                45m Gare
+              </button>
+              <button type="button" data-minutes="15" data-label="15m Anbacken" class="timer-preset-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-sand hover:bg-oat text-espresso cursor-pointer transition-colors">
+                15m Anbacken
+              </button>
+            </div>
+
+            <!-- Schrittliste -->
+            <div id="stepsContainer" class="space-y-3">
+              <!-- Dynamisch gerendert -->
+            </div>
+          </div>
+
+        </section>
+
+      </div>
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="border-t border-oat bg-sand/75 py-4 mt-8">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-mutedInk">
+        <span><strong class="text-espresso">Backdat</strong> · Artisanale Brot-Web-App für Hobbybäcker</span>
+        <span>Deutsche Mehltypen · Fertiges Brotgewicht · Lokale Rezeptspeicherung</span>
+      </div>
+    </footer>
+
+  </div>
+
+  <!-- ANWENDUNGSLOGIK -->
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY_RECIPES = 'backdat_saved_recipes_v1';
+
+      // =========================================================================
+      // 1. KATALOG DEUTSCHER MEHLTYPEN & OFENPROFILE
+      // =========================================================================
+      const FLOUR_CATALOG = {
+        weizen_405: {
+          id: 'weizen_405',
+          name: 'Weizenmehl Type 405',
+          grain: 'wheat',
+          isWholegrain: false,
+          baseHydration: 64,
+          note: 'Helles Weizenmehl; sanfte Struktur, gut für feine oder helle Mischungen.'
+        },
+        weizen_550: {
+          id: 'weizen_550',
+          name: 'Weizenmehl Type 550',
+          grain: 'wheat',
+          isWholegrain: false,
+          baseHydration: 70,
+          note: 'Standard-Brotweizenmehl mit elastischem Klebergerüst und gutem Ofentrieb.'
+        },
+        weizen_1050: {
+          id: 'weizen_1050',
+          name: 'Weizenmehl Type 1050',
+          grain: 'wheat',
+          isWholegrain: false,
+          baseHydration: 75,
+          note: 'Kräftigeres Type-Mehl mit mehr Mineralstoffen und ausgeprägtem Aroma.'
+        },
+        weizen_vk: {
+          id: 'weizen_vk',
+          name: 'Weizenvollkornmehl',
+          grain: 'wheat',
+          isWholegrain: true,
+          baseHydration: 80,
+          note: 'Hohe Wasserbindung; Kleieanteile schneiden Glutenstränge etwas ein.'
+        },
+        dinkel_630: {
+          id: 'dinkel_630',
+          name: 'Dinkelmehl Type 630',
+          grain: 'spelt',
+          isWholegrain: false,
+          baseHydration: 68,
+          note: 'Nussiges Aroma; schonend kneten, da Dinkel schneller weich wird.'
+        },
+        dinkel_1050: {
+          id: 'dinkel_1050',
+          name: 'Dinkelmehl Type 1050',
+          grain: 'spelt',
+          isWholegrain: false,
+          baseHydration: 73,
+          note: 'Würziges Dinkelmehl mit guter Bindung und warmer Krumenfarbe.'
+        },
+        dinkel_vk: {
+          id: 'dinkel_vk',
+          name: 'Dinkelvollkornmehl',
+          grain: 'spelt',
+          isWholegrain: true,
+          baseHydration: 78,
+          note: 'Bindet viel Wasser; sanftes Dehnen & Falten statt intensiven Knetens.'
+        },
+        roggen_997: {
+          id: 'roggen_997',
+          name: 'Roggenmehl Type 997',
+          grain: 'rye',
+          isWholegrain: false,
+          baseHydration: 74,
+          note: 'Klassisches Roggenbrotmehl; braucht ausreichende Versäuerung für Schnittfestigkeit.'
+        },
+        roggen_1150: {
+          id: 'roggen_1150',
+          name: 'Roggenmehl Type 1150',
+          grain: 'rye',
+          isWholegrain: false,
+          baseHydration: 78,
+          note: 'Kräftiges Roggenmehl für saftige Krume; auf gute Sauerteig-Reife achten.'
+        },
+        roggen_vk: {
+          id: 'roggen_vk',
+          name: 'Roggenvollkornmehl',
+          grain: 'rye',
+          isWholegrain: true,
+          baseHydration: 83,
+          note: 'Sehr hohe Wasseraufnahme und Saftigkeit; versäuerungsbedürftig für stabile Krume.'
+        }
+      };
+
+      const OVEN_PROFILES = {
+        dutch_oven: {
+          id: 'dutch_oven',
+          label: 'Gusseisentopf (~10 % Verlust)',
+          shortLabel: 'Gusseisentopf (~10 % Verlust)',
+          lossRate: 0.10,
+          steamNote: 'Im Gusseisentopf bildet sich eigener Dampf; Deckel nach ca. 18–20 min für kräftige Bräunung abnehmen.'
+        },
+        baking_steel: {
+          id: 'baking_steel',
+          label: 'Backstahl / Stein (~12 % Verlust)',
+          shortLabel: 'Backstahl / Stein (~12 % Verlust)',
+          lossRate: 0.12,
+          steamNote: 'Backstahl/-stein mind. 40 min vorheizen und beim Einschießen kräftig schwaden.'
+        },
+        sheet_steam: {
+          id: 'sheet_steam',
+          label: 'Haushaltsblech + Dampf (~14 % Verlust)',
+          shortLabel: 'Haushaltsblech + Dampf (~14 % Verlust)',
+          lossRate: 0.14,
+          steamNote: 'Etwas höherer Feuchtigkeitsverlust im offenen Ofenraum; zügig einschießen und gut bedampfen.'
+        }
+      };
+
+      // =========================================================================
+      // 2. ZENTRALER APP-ZUSTAND
+      // =========================================================================
+      const state = {
+        mode: 'goal', // 'goal' | 'ingredients'
+        ovenKey: 'dutch_oven',
+
+        goal: {
+          breadWeight: 750,
+          crust: 'chestnut',
+          crumb: 'open_irregular',
+          acidity: 'balanced',
+          schedule: 'cold_overnight'
+        },
+
+        ingredients: {
+          flours: [
+            { id: 'f1', flourKey: 'dinkel_630', grams: 350, variable: true },
+            { id: 'f2', flourKey: 'roggen_1150', grams: 150, variable: false }
+          ],
+          starterGrams: 100, // 100 % Hydratation (TA 200) -> 50g Mehl, 50g Wasser
+          yeastGrams: 0,
+          waterMl: 310,
+          saltGrams: 10
+        },
+
+        currentRecipe: null,
+        completedSteps: {},
+
+        timer: {
+          totalSeconds: 15 * 60,
+          remainingSeconds: 15 * 60,
+          label: '15m Autolyse',
+          running: false,
+          intervalId: null
+        }
+      };
+
+      // =========================================================================
+      // 3. HILFSFUNKTIONEN (TOAST & STORAGE)
+      // =========================================================================
+      let toastTimeout = null;
+      function showToast(message) {
+        const banner = document.getElementById('toastBanner');
+        const textEl = document.getElementById('toastMessage');
+        textEl.textContent = message;
+        banner.classList.remove('hidden');
+        if (toastTimeout) clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => {
+          banner.classList.add('hidden');
+        }, 2800);
+      }
+
+      function loadSavedRecipes() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY_RECIPES);
+          if (!raw) return [];
+          const parsed = JSON.parse(raw);
+          return Array.isArray(parsed) ? parsed : [];
+        } catch (e) {
+          return [];
+        }
+      }
+
+      function persistSavedRecipes(list) {
+        try {
+          localStorage.setItem(STORAGE_KEY_RECIPES, JSON.stringify(list));
+        } catch (e) {
+          showToast('Speichern im Browser aktuell nicht möglich.');
+        }
+      }
+
+      function renderSavedRecipes() {
+        const listEl = document.getElementById('savedRecipesList');
+        const recipes = loadSavedRecipes();
+
+        if (recipes.length === 0) {
+          listEl.innerHTML = `
+            <p class="text-xs text-mutedInk bg-cream rounded-xl p-3 border border-oat/70">
+              Noch keine eigenen Rezepte gespeichert. Klicke oben auf „+ Aktuelles speichern“, um dieses Rezept lokal abzulegen.
+            </p>
+          `;
+          return;
+        }
+
+        listEl.innerHTML = recipes
+          .map((item) => {
+            return `
+              <div class="rounded-xl bg-cream border border-oat p-3 flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-xs font-bold text-espresso truncate">${item.title}</div>
+                  <div class="text-[11px] text-mutedInk">
+                    ~${item.actualBreadWeight} g Brot · ${item.hydration} % Hydratation · TA ${item.doughAusbeute}
+                  </div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    data-load-id="${item.savedId}"
+                    class="load-saved-btn px-2.5 py-1 rounded-lg bg-surface hover:bg-sand border border-oat text-xs font-semibold text-espresso cursor-pointer transition-colors"
+                  >
+                    Laden
+                  </button>
+                  <button
+                    type="button"
+                    data-delete-id="${item.savedId}"
+                    class="delete-saved-btn px-2 py-1 rounded-lg text-xs text-mutedInk hover:text-crustDark hover:bg-sand cursor-pointer transition-colors"
+                    title="Rezept löschen"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+
+        listEl.querySelectorAll('.load-saved-btn').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            const id = e.target.dataset.loadId;
+            const found = recipes.find((r) => r.savedId === id);
+            if (found) {
+              state.completedSteps = {};
+              renderRecipe(found);
+              showToast(`„${found.title}“ geladen.`);
+            }
+          });
+        });
+
+        listEl.querySelectorAll('.delete-saved-btn').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            const id = e.target.dataset.deleteId;
+            const updated = recipes.filter((r) => r.savedId !== id);
+            persistSavedRecipes(updated);
+            renderSavedRecipes();
+            showToast('Gespeichertes Rezept entfernt.');
+          });
+        });
+      }
+
+      // =========================================================================
+      // 4. REZEPT-ENGINE: MODUS 1 (ZIELBASIERTE ERSTELLUNG)
+      // =========================================================================
+      function buildGoalRecipe() {
+        const oven = OVEN_PROFILES[state.ovenKey] || OVEN_PROFILES.dutch_oven;
+        const targetBreadWeight = Math.max(250, Number(state.goal.breadWeight) || 750);
+
+        // Rückwärtsrechnung vom fertigen Brotgewicht auf Teiggewicht vor dem Backen:
+        // Brotgewicht = Teiggewicht * (1 - lossRate)  =>  Teiggewicht = Brotgewicht / (1 - lossRate)
+        const targetDoughWeight = Math.round(targetBreadWeight / (1 - oven.lossRate));
+
+        let flourMix = [];
+        let targetHydration = 72;
+        let starterPct = 18;
+        let yeastGrams = 0;
+
+        if (state.goal.crumb === 'open_irregular') {
+          targetHydration = 75;
+          flourMix = [
+            { flourKey: 'weizen_550', ratio: 0.65, note: 'Stabile Glutenstruktur für offene Porung' },
+            { flourKey: 'dinkel_630', ratio: 0.35, note: 'Nussiges Aroma & elastischer Teig' }
+          ];
+        } else if (state.goal.crumb === 'even_fine') {
+          targetHydration = 70;
+          flourMix = [
+            { flourKey: 'weizen_550', ratio: 0.55, note: 'Ausgewogene Grundstruktur' },
+            { flourKey: 'dinkel_1050', ratio: 0.25, note: 'Gleichmäßige Krume & Würze' },
+            { flourKey: 'roggen_997', ratio: 0.20, note: 'Feine Porung & gute Frischhaltung' }
+          ];
+        } else {
+          // moist_dense
+          targetHydration = 76;
+          flourMix = [
+            { flourKey: 'roggen_1150', ratio: 0.45, note: 'Saftigkeit & kräftige Roggennote' },
+            { flourKey: 'weizen_1050', ratio: 0.30, note: 'Bindung & Strukturhilfe' },
+            { flourKey: 'dinkel_vk', ratio: 0.25, note: 'Vollkorn-Saftigkeit & Biss' }
+          ];
+        }
+
+        if (state.goal.acidity === 'mild') {
+          starterPct = 12;
+          if (state.goal.schedule === 'same_day') {
+            yeastGrams = targetBreadWeight >= 950 ? 4 : 3;
+          }
+        } else if (state.goal.acidity === 'balanced') {
+          starterPct = 20;
+        } else {
+          // tangy
+          starterPct = 28;
+        }
+
+        // Rückwärtsrechnung über Teigausbeute (TA = 100 + targetHydration) und ca. 2 % Salz:
+        // Teiggewicht ≈ Gesamtmehl * ((TA / 100) + 0.02)
+        const doughAusbeutePlanned = 100 + targetHydration;
+        const factor = (doughAusbeutePlanned / 100) + 0.02;
+        const totalFlour = Math.max(200, Math.round(targetDoughWeight / factor));
+
+        let allocatedFlour = 0;
+        const flourItems = flourMix.map((item, idx) => {
+          const grams = idx === flourMix.length - 1
+            ? totalFlour - allocatedFlour
+            : Math.round(totalFlour * item.ratio);
+          allocatedFlour += grams;
+          const cat = FLOUR_CATALOG[item.flourKey];
+          return {
+            name: cat.name,
+            grams,
+            bakerPct: ((grams / totalFlour) * 100).toFixed(1),
+            note: item.note
+          };
+        });
+
+        // Sauerteig-ASG (100 % Hydratation / TA 200 -> 50 % Mehl, 50 % Wasser)
+        const starterGrams = Math.round((totalFlour * starterPct) / 100);
+        const starterFlourPart = starterGrams * 0.5;
+        const starterWaterPart = starterGrams * 0.5;
+
+        const totalWaterTarget = Math.round((totalFlour * targetHydration) / 100);
+        const addedWaterMl = Math.max(40, totalWaterTarget - Math.round(starterWaterPart));
+        const effectiveTotalWater = addedWaterMl + Math.round(starterWaterPart);
+        const actualHydration = Math.round((effectiveTotalWater / totalFlour) * 100);
+        const actualTA = 100 + actualHydration;
+
+        const saltGrams = Math.round(totalFlour * 0.02 * 2) / 2;
+
+        const actualDoughWeight = Math.round(totalFlour + effectiveTotalWater + saltGrams + yeastGrams);
+        const actualBreadWeight = Math.round(actualDoughWeight * (1 - oven.lossRate));
+
+        const rows = [
+          ...flourItems,
+          {
+            name: 'Sauerteig-Anstellgut (TA 200 / 1:1)',
+            grams: starterGrams,
+            bakerPct: ((starterGrams / totalFlour) * 100).toFixed(1),
+            note: `Enthält ca. ${Math.round(starterFlourPart)} g Mehl & ${Math.round(starterWaterPart)} g Wasser`
+          },
+          {
+            name: 'Wasser (Schüttwasser, ca. 25–27 °C)',
+            grams: addedWaterMl,
+            bakerPct: ((addedWaterMl / totalFlour) * 100).toFixed(1),
+            note: `Gesamtwasser inkl. ASG: ${effectiveTotalWater} ml (${actualHydration} % Hydratation)`
+          },
+          {
+            name: 'Salz',
+            grams: saltGrams,
+            bakerPct: ((saltGrams / totalFlour) * 100).toFixed(1),
+            note: 'Ca. 2,0 % auf Gesamtmehl für Geschmack & Teigstraffung'
+          }
+        ];
+
+        if (yeastGrams > 0) {
+          rows.push({
+            name: 'Frischhefe',
+            grams: yeastGrams,
+            bakerPct: ((yeastGrams / totalFlour) * 100).toFixed(1),
+            note: 'Unterstützt mildes Aroma bei Same-Day-Führung'
+          });
+        }
+
+        const crustNames = {
+          light_gold: 'Hell-Gold',
+          chestnut: 'Kräftig-Kastanie',
+          rustic_dark: 'Rustikal-Dunkel'
+        };
+        const crumbNames = {
+          open_irregular: 'Offen & Unregelmäßig',
+          even_fine: 'Gleichmäßig & Fein',
+          moist_dense: 'Saftig & Dicht'
+        };
+        const acidityNames = {
+          mild: 'Mild-Aromatisch',
+          balanced: 'Ausgewogen-Würzig',
+          tangy: 'Kräftig-Säuerlich'
+        };
+        const scheduleNames = {
+          same_day: 'Heute backen (Same-Day)',
+          cold_overnight: 'Übernachtgare (Kaltgare)'
+        };
+
+        const ryeGrams = flourItems
+          .filter((f) => f.name.toLowerCase().includes('roggen'))
+          .reduce((s, f) => s + f.grams, 0);
+        const ryeShare = totalFlour > 0 ? ryeGrams / totalFlour : 0;
+
+        const notes = [
+          `Rückwärtsrechnung: Für ca. ${targetBreadWeight} g fertiges Brot (${Math.round(oven.lossRate * 100)} % Ofenverlust) sind ca. ${actualDoughWeight} g Teig bei TA ${actualTA} (${totalFlour} g Gesamtmehl) kalkuliert.`,
+          oven.steamNote
+        ];
+
+        if (ryeShare >= 0.25) {
+          notes.push(`Roggenanteil ca. ${Math.round(ryeShare * 100)} %: Ausreichende Sauerteig-Versäuerung schützt Stärke und sorgt für saftige, schnittfeste Krume.`);
+        }
+
+        return {
+          mode: 'goal',
+          title: `${crustNames[state.goal.crust]} · ${crumbNames[state.goal.crumb]} (${targetBreadWeight} g)`,
+          subtitle: `Säure: ${acidityNames[state.goal.acidity]} · ${scheduleNames[state.goal.schedule]}`,
+          ovenLabel: oven.shortLabel,
+          targetBreadWeight,
+          actualBreadWeight,
+          doughWeight: actualDoughWeight,
+          totalFlour,
+          hydration: actualHydration,
+          doughAusbeute: actualTA,
+          rows,
+          notes,
+          steps: buildSteps({
+            schedule: state.goal.schedule,
+            crust: state.goal.crust,
+            hasRye: ryeShare > 0.15
+          })
+        };
+      }
+
+      // =========================================================================
+      // 5. REZEPT-ENGINE: MODUS 2 (ZUTATENBASIERTE ERSTELLUNG / REVERSE)
+      // =========================================================================
+      function analyzeIngredientsInput(applySuggestions = false) {
+        const oven = OVEN_PROFILES[state.ovenKey] || OVEN_PROFILES.dutch_oven;
+
+        const rawFlours = state.ingredients.flours.map((row) => ({
+          ...row,
+          grams: Math.max(0, Number(row.grams) || 0),
+          catalog: FLOUR_CATALOG[row.flourKey] || FLOUR_CATALOG.weizen_550
+        }));
+
+        const activeFlours = rawFlours.filter((f) => f.grams > 0);
+        const baseFlourGrams = activeFlours.reduce((sum, f) => sum + f.grams, 0);
+        const starterGrams = Math.max(0, Number(state.ingredients.starterGrams) || 0);
+        const yeastGrams = Math.max(0, Number(state.ingredients.yeastGrams) || 0);
+        let waterMl = Math.max(0, Number(state.ingredients.waterMl) || 0);
+        let saltGrams = Math.max(0, Number(state.ingredients.saltGrams) || 0);
+
+        // ASG (100 % Hydratation / TA 200) -> 50 % Mehl, 50 % Wasser
+        const starterFlour = starterGrams * 0.5;
+        const starterWater = starterGrams * 0.5;
+
+        let totalFlour = baseFlourGrams + starterFlour;
+        let totalWater = waterMl + starterWater;
+
+        let weightedHydrationTarget = 72;
+        let ryeGrams = starterFlour * 0.5;
+        let speltGrams = 0;
+
+        if (baseFlourGrams > 0) {
+          let hydSum = 0;
+          activeFlours.forEach((f) => {
+            hydSum += f.grams * f.catalog.baseHydration;
+            if (f.catalog.grain === 'rye') ryeGrams += f.grams;
+            if (f.catalog.grain === 'spelt') speltGrams += f.grams;
+          });
+          weightedHydrationTarget = Math.round(hydSum / baseFlourGrams);
+        }
+
+        const recommendedTotalWater = Math.round((totalFlour * weightedHydrationTarget) / 100);
+        const recommendedAddedWater = Math.max(0, recommendedTotalWater - Math.round(starterWater));
+        const waterDeltaMl = recommendedAddedWater - waterMl;
+
+        const ryeShare = totalFlour > 0 ? ryeGrams / totalFlour : 0;
+        const speltShare = totalFlour > 0 ? speltGrams / totalFlour : 0;
+        const starterPct = totalFlour > 0 ? (starterGrams / totalFlour) * 100 : 0;
+
+        const hints = [];
+        const adjustments = [];
+
+        if (totalFlour === 0) {
+          hints.push({
+            type: 'warn',
+            text: 'Keine Mehl- oder ASG-Menge eingegeben. Bitte Mehltypen oder Sauerteig-ASG eintragen.'
+          });
+        }
+
+        // Roggen & Versäuerung
+        if (ryeShare >= 0.25 && starterPct < 15 && yeastGrams === 0) {
+          const suggestedStarter = Math.round(totalFlour * 0.20);
+          hints.push({
+            type: 'warn',
+            text: `Roggenanteil ca. ${Math.round(ryeShare * 100)} % bei nur ${starterPct.toFixed(0)} % ASG: Für stabile Krume und Schnittfestigkeit werden ca. 15–25 % Sauerteig (z. B. ${suggestedStarter} g ASG) empfohlen.`
+          });
+          if (applySuggestions && suggestedStarter > starterGrams) {
+            adjustments.push(`Sauerteig-ASG auf ${suggestedStarter} g für ausreichende Roggen-Versäuerung erhöht.`);
+          }
+        } else if (ryeShare >= 0.20) {
+          hints.push({
+            type: 'info',
+            text: `Roggenanteil ca. ${Math.round(ryeShare * 100)} %: Auf aktiven, gut gereiften Sauerteig achten, um Verkleisterungsfehler zu vermeiden.`
+          });
+        }
+
+        // Empfindlicher Dinkel
+        if (speltShare >= 0.30) {
+          hints.push({
+            type: 'info',
+            text: `Dinkelanteil ca. ${Math.round(speltShare * 100)} %: Dinkel schonend kneten (nicht überkneten) und eher mit Dehnen & Falten führen.`
+          });
+        }
+
+        // Wasser-Korrekturvorschlag (Fehlmenge oder Überschuss / Bassinage)
+        if (totalFlour > 0) {
+          if (waterDeltaMl > 20) {
+            hints.push({
+              type: 'warn',
+              text: `Wasser-Fehlmenge ca. +${waterDeltaMl} ml (vorhanden: ${waterMl} ml, Richtwert: ~${recommendedAddedWater} ml).`
+            });
+            if (applySuggestions) {
+              waterMl += waterDeltaMl;
+              adjustments.push(`Schüttwasser um +${waterDeltaMl} ml auf ${waterMl} ml ergänzt.`);
+            }
+          } else if (waterDeltaMl < -25) {
+            const excessMl = Math.abs(waterDeltaMl);
+            hints.push({
+              type: 'warn',
+              text: `Wasser-Überschuss ca. ${excessMl} ml (vorhanden: ${waterMl} ml, Richtwert: ~${recommendedAddedWater} ml). Tipp: ${excessMl} ml zurückhalten (Bassinage) oder „Bei Bedarf ergänzbar“-Mehl erhöhen.`
+            });
+            if (applySuggestions) {
+              const varFlourRow = rawFlours.find((f) => f.variable);
+              if (varFlourRow) {
+                const extraFlour = Math.round(excessMl / 0.72);
+                varFlourRow.grams += extraFlour;
+                adjustments.push(`${varFlourRow.catalog.name} (variabel) um +${extraFlour} g ergänzt, um den Wasserüberschuss auszubalancieren.`);
+              } else {
+                waterMl = recommendedAddedWater;
+                adjustments.push(`Schüttwasser auf ${waterMl} ml angepasst (Überschuss zurückhalten).`);
+              }
+            }
+          } else {
+            hints.push({
+              type: 'ok',
+              text: `Wassermenge (${waterMl} ml) liegt im passenden Bereich für das Mehlprofil (~${recommendedAddedWater} ml Richtwert).`
+            });
+          }
+        }
+
+        if (starterGrams === 0 && yeastGrams === 0 && totalFlour > 0) {
+          hints.push({
+            type: 'warn',
+            text: 'Kein Triebmittel (Sauerteig-ASG oder Hefe) angegeben.'
+          });
+        }
+
+        // Nach etwaigen Anpassungen Kennzahlen neu berechnen
+        const finalActiveFlours = rawFlours.filter((f) => f.grams > 0);
+        const finalBaseFlour = finalActiveFlours.reduce((s, f) => s + f.grams, 0);
+        totalFlour = finalBaseFlour + starterFlour;
+        totalWater = waterMl + starterWater;
+
+        const hydration = totalFlour > 0 ? Math.round((totalWater / totalFlour) * 100) : 0;
+        const doughAusbeute = totalFlour > 0 ? 100 + hydration : 100;
+        const doughWeight = Math.round(finalBaseFlour + waterMl + starterGrams + yeastGrams + saltGrams);
+        const estimatedBreadWeight = Math.round(doughWeight * (1 - oven.lossRate));
+
+        return {
+          oven,
+          finalActiveFlours,
+          finalBaseFlour,
+          starterGrams,
+          starterFlour,
+          starterWater,
+          yeastGrams,
+          waterMl,
+          saltGrams,
+          totalFlour,
+          totalWater,
+          hydration,
+          doughAusbeute,
+          ryeShare,
+          speltShare,
+          doughWeight,
+          estimatedBreadWeight,
+          hints,
+          adjustments
+        };
+      }
+
+      function buildIngredientsRecipe(applySuggestions = true) {
+        const res = analyzeIngredientsInput(applySuggestions);
+        const denomFlour = Math.max(1, res.totalFlour);
+
+        const rows = [];
+        res.finalActiveFlours.forEach((f) => {
+          rows.push({
+            name: f.catalog.name,
+            grams: f.grams,
+            bakerPct: ((f.grams / denomFlour) * 100).toFixed(1),
+            note: f.variable ? 'Bei Bedarf ergänzbar · ' + f.catalog.note : 'Festmenge · ' + f.catalog.note
+          });
+        });
+
+        if (res.starterGrams > 0) {
+          rows.push({
+            name: 'Sauerteig-ASG (TA 200 / 1:1)',
+            grams: res.starterGrams,
+            bakerPct: ((res.starterGrams / denomFlour) * 100).toFixed(1),
+            note: `Enthält ca. ${Math.round(res.starterFlour)} g Mehl & ${Math.round(res.starterWater)} g Wasser`
+          });
+        }
+
+        rows.push({
+          name: 'Wasser (Schüttwasser)',
+          grams: res.waterMl,
+          bakerPct: ((res.waterMl / denomFlour) * 100).toFixed(1),
+          note: `Gesamtwasser inkl. ASG: ${Math.round(res.totalWater)} ml (${res.hydration} % Hydratation)`
+        });
+
+        rows.push({
+          name: 'Salz',
+          grams: res.saltGrams,
+          bakerPct: ((res.saltGrams / denomFlour) * 100).toFixed(1),
+          note: `${((res.saltGrams / denomFlour) * 100).toFixed(1)} % auf Gesamtmehl`
+        });
+
+        if (res.yeastGrams > 0) {
+          rows.push({
+            name: 'Frischhefe',
+            grams: res.yeastGrams,
+            bakerPct: ((res.yeastGrams / denomFlour) * 100).toFixed(1),
+            note: 'Zusätzliche Triebkraft'
+          });
+        }
+
+        const notes = [];
+        if (res.adjustments.length > 0) {
+          notes.push(...res.adjustments.map((a) => `Anpassung im Rezept: ${a}`));
+        }
+        res.hints.forEach((h) => notes.push(h.text));
+        notes.push(res.oven.steamNote);
+
+        const titleParts = res.finalActiveFlours.map((f) => f.catalog.name.replace('mehl', '')).slice(0, 2);
+        const title = titleParts.length > 0
+          ? `Reverse-Rezept: ${titleParts.join(' · ')}`
+          : 'Reverse-Rezept aus Vorräten';
+
+        return {
+          mode: 'ingredients',
+          title,
+          subtitle: `Geschätztes fertiges Brotgewicht ca. ${res.estimatedBreadWeight} g · Teiggewicht ca. ${res.doughWeight} g`,
+          ovenLabel: res.oven.shortLabel,
+          targetBreadWeight: res.estimatedBreadWeight,
+          actualBreadWeight: res.estimatedBreadWeight,
+          doughWeight: res.doughWeight,
+          totalFlour: Math.round(res.totalFlour),
+          hydration: res.hydration,
+          doughAusbeute: res.doughAusbeute,
+          rows,
+          notes,
+          steps: buildSteps({
+            schedule: 'cold_overnight',
+            crust: 'chestnut',
+            hasRye: res.ryeShare > 0.15
+          })
+        };
+      }
+
+      // =========================================================================
+      // 6. KÜCHEN-ABLAUF GENERIEREN
+      // =========================================================================
+      function buildSteps({ schedule, crust, hasRye }) {
+        const startTemp = crust === 'rustic_dark' ? '255 °C' : crust === 'light_gold' ? '235 °C' : '250 °C';
+        const endTemp = crust === 'rustic_dark' ? '205 °C' : crust === 'light_gold' ? '195 °C' : '210 °C';
+        const bakeRange = crust === 'rustic_dark' ? '45–55 min' : crust === 'light_gold' ? '35–42 min' : '40–48 min';
+
+        const steps = [
+          {
+            id: 'step_1',
+            title: '1. Autolyse / Vorteig-Check',
+            durationText: '30–45 min',
+            timerMinutes: 15,
+            timerLabel: '15m Autolyse',
+            desc: 'Mehle mit dem Großteil des Wassers verrühren und quellen lassen (ohne Salz). Sauerteig-ASG sollte aktiv und triebstark sein.'
+          },
+          {
+            id: 'step_2',
+            title: '2. Kneten',
+            durationText: '6–10 min',
+            timerMinutes: 30,
+            timerLabel: '30m Ruhe',
+            desc: hasRye
+              ? 'Sauerteig, Salz und restliches Wasser einarbeiten. Roggen-/Dinkelanteile zügig mischen, nicht überkneten.'
+              : 'Sauerteig (ggf. Hefe), Salz und restliches Wasser einarbeiten, bis ein glatter, dehnbarer Teig entsteht.'
+          },
+          {
+            id: 'step_3',
+            title: '3. Stockgare & Dehnen/Falten',
+            durationText: 'ca. 2,5–3,5 h bei ~22 °C',
+            timerMinutes: 45,
+            timerLabel: '45m Gare',
+            desc: 'In den ersten 90–120 min 3–4× dehnen und falten (alle 30–45 min). Danach bis ca. 40–60 % Volumenanstieg ruhen lassen.'
+          }
+        ];
+
+        if (schedule === 'cold_overnight') {
+          steps.push({
+            id: 'step_4',
+            title: '4. Formen & Kaltgare (Übernachtgare)',
+            durationText: '12–16 h bei 4–5 °C',
+            timerMinutes: 30,
+            timerLabel: '30m Ruhe',
+            desc: 'Teigling vorsichtig vorformen, kurz entspannen lassen, straff formen und im Gärkorb/Gefäß abgedeckt im Kühlschrank reifen lassen.'
+          });
+        } else {
+          steps.push({
+            id: 'step_4',
+            title: '4. Formen & Stückgare (Heute)',
+            durationText: 'ca. 60–90 min bei ~22 °C',
+            timerMinutes: 45,
+            timerLabel: '45m Gare',
+            desc: 'Teigling formen, in das Gärgefäß legen und bis zur deutlichen Lockerung (Fingerdruckprobe federt träge zurück) gehen lassen.'
+          });
+        }
+
+        steps.push({
+          id: 'step_5',
+          title: '5. Backen mit Dampf & Temperaturkurve',
+          durationText: bakeRange,
+          timerMinutes: 15,
+          timerLabel: '15m Anbacken',
+          desc: `Ofen gründlich vorheizen. Teigling einschneiden, mit Dampf bei ${startTemp} anbacken (ca. 15 min), Dampf ablassen, auf ${endTemp} senken und fertig backen (Klopfprobe: hohl).`
+        });
+
+        return steps;
+      }
+
+      // =========================================================================
+      // 7. UI-RENDERING
+      // =========================================================================
+      function renderFlourRows() {
+        const container = document.getElementById('flourRowsContainer');
+        container.innerHTML = '';
+
+        const optionsHtml = Object.values(FLOUR_CATALOG)
+          .map((f) => `<option value="${f.id}">${f.name}</option>`)
+          .join('');
+
+        state.ingredients.flours.forEach((row, idx) => {
+          const card = document.createElement('div');
+          card.className = 'rounded-xl bg-cream border border-oat p-3 space-y-2';
+
+          card.innerHTML = `
+            <div class="flex items-center gap-2">
+              <select
+                aria-label="Deutsche Mehltype"
+                data-idx="${idx}"
+                class="flour-select flex-1 min-w-0 rounded-lg border border-oat bg-surface px-2.5 py-1.5 text-xs sm:text-sm font-medium text-espresso focus:outline-none focus:border-crust"
+              >
+                ${optionsHtml}
+              </select>
+              <input
+                type="number"
+                min="0"
+                max="3000"
+                step="10"
+                value="${row.grams}"
+                data-idx="${idx}"
+                aria-label="Mehlmenge in Gramm"
+                class="flour-grams w-24 shrink-0 rounded-lg border border-oat bg-surface px-2.5 py-1.5 text-xs sm:text-sm font-semibold text-espresso text-right focus:outline-none focus:border-crust"
+              />
+              <span class="text-xs text-mutedInk">g</span>
+              ${state.ingredients.flours.length > 1 ? `
+                <button
+                  type="button"
+                  data-idx="${idx}"
+                  class="remove-flour px-2 py-1 rounded-lg text-xs text-mutedInk hover:text-crustDark hover:bg-sand cursor-pointer"
+                  title="Mehlzeile entfernen"
+                >
+                  ✕
+                </button>
+              ` : ''}
+            </div>
+            <div class="flex items-center justify-between text-xs">
+              <label class="inline-flex items-center gap-2 text-slateInk cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  data-idx="${idx}"
+                  ${row.variable ? 'checked' : ''}
+                  class="flour-var rounded border-oat text-crust focus:ring-crust cursor-pointer"
+                />
+                <span>Bei Bedarf ergänzbar</span>
+                <span class="text-[11px] text-mutedInk">(${row.variable ? 'variabel' : 'Festmenge'})</span>
+              </label>
+            </div>
+          `;
+
+          card.querySelector('.flour-select').value = row.flourKey;
+          container.appendChild(card);
+        });
+
+        container.querySelectorAll('.flour-select').forEach((el) => {
+          el.addEventListener('change', (e) => {
+            const idx = Number(e.target.dataset.idx);
+            state.ingredients.flours[idx].flourKey = e.target.value;
+            updateLiveAnalysis();
+          });
+        });
+
+        container.querySelectorAll('.flour-grams').forEach((el) => {
+          el.addEventListener('input', (e) => {
+            const idx = Number(e.target.dataset.idx);
+            state.ingredients.flours[idx].grams = Math.max(0, Number(e.target.value) || 0);
+            updateLiveAnalysis();
+          });
+        });
+
+        container.querySelectorAll('.flour-var').forEach((el) => {
+          el.addEventListener('change', (e) => {
+            const idx = Number(e.target.dataset.idx);
+            state.ingredients.flours[idx].variable = e.target.checked;
+            renderFlourRows();
+            updateLiveAnalysis();
+          });
+        });
+
+        container.querySelectorAll('.remove-flour').forEach((el) => {
+          el.addEventListener('click', (e) => {
+            const idx = Number(e.target.dataset.idx);
+            state.ingredients.flours.splice(idx, 1);
+            renderFlourRows();
+            updateLiveAnalysis();
+          });
+        });
+      }
+
+      function updateLiveAnalysis() {
+        const res = analyzeIngredientsInput(false);
+        document.getElementById('liveEstimatedBread').textContent = `~${res.estimatedBreadWeight} g Brot`;
+
+        document.getElementById('liveMetricsGrid').innerHTML = `
+          <div class="rounded-lg bg-surface border border-oat/80 px-2.5 py-1.5">
+            <span class="text-[11px] text-mutedInk block">Gesamtmehl (inkl. ASG)</span>
+            <strong class="text-espresso">${Math.round(res.totalFlour)} g</strong>
+          </div>
+          <div class="rounded-lg bg-surface border border-oat/80 px-2.5 py-1.5">
+            <span class="text-[11px] text-mutedInk block">Gesamtwasser (inkl. ASG)</span>
+            <strong class="text-espresso">${Math.round(res.totalWater)} ml</strong>
+          </div>
+          <div class="rounded-lg bg-surface border border-oat/80 px-2.5 py-1.5">
+            <span class="text-[11px] text-mutedInk block">Hydratation</span>
+            <strong class="text-crust">${res.hydration} %</strong>
+          </div>
+          <div class="rounded-lg bg-surface border border-oat/80 px-2.5 py-1.5">
+            <span class="text-[11px] text-mutedInk block">Teigausbeute / Teig</span>
+            <strong class="text-espresso">TA ${res.doughAusbeute} · ${res.doughWeight} g</strong>
+          </div>
+        `;
+
+        document.getElementById('liveHintsList').innerHTML = res.hints
+          .map((h) => {
+            const cls = h.type === 'warn'
+              ? 'bg-amberLight text-amberWarn border-amberWarn/25'
+              : h.type === 'ok'
+                ? 'bg-sageLight text-sage border-sage/25'
+                : 'bg-surface text-slateInk border-oat';
+            const tag = h.type === 'warn' ? 'Warnung' : h.type === 'ok' ? 'OK' : 'Hinweis';
+            return `
+              <div class="rounded-lg border px-2.5 py-1.5 text-[11px] flex items-start gap-2 ${cls}">
+                <span class="font-bold shrink-0">[${tag}]</span>
+                <span>${h.text}</span>
+              </div>
+            `;
+          })
+          .join('');
+      }
+
+      function renderRecipe(recipe) {
+        state.currentRecipe = recipe;
+
+        const badge = document.getElementById('recipeModeBadge');
+        if (recipe.mode === 'goal') {
+          badge.textContent = 'Zielbasiert';
+          badge.className = 'text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-crustLight text-crust border border-crust/20';
+        } else {
+          badge.textContent = 'Zutatenbasiert (Reverse)';
+          badge.className = 'text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-sageLight text-sage border border-sage/20';
+        }
+
+        document.getElementById('recipeOvenBadge').textContent = recipe.ovenLabel;
+        document.getElementById('recipeTitle').textContent = recipe.title;
+        document.getElementById('recipeSubtitle').textContent = recipe.subtitle;
+
+        document.getElementById('kpiBreadWeight').textContent = `${recipe.actualBreadWeight} g`;
+        document.getElementById('kpiDoughWeight').textContent = `${recipe.doughWeight} g`;
+        document.getElementById('kpiHydration').textContent = `${recipe.hydration} %`;
+        document.getElementById('kpiTA').textContent = `TA ${recipe.doughAusbeute}`;
+
+        document.getElementById('totalFlourSummary').textContent =
+          `Gesamtmehl: ${recipe.totalFlour} g (inkl. ASG-Mehl) · Basis 100 %`;
+
+        document.getElementById('recipeBakerNotes').innerHTML = recipe.notes
+          .map((n) => `<div class="flex items-start gap-2"><span class="font-bold text-crustDark">•</span><span>${n}</span></div>`)
+          .join('');
+
+        document.getElementById('ingredientsTableBody').innerHTML = recipe.rows
+          .map((r) => {
+            const unit = r.name.toLowerCase().includes('wasser') ? 'ml' : 'g';
+            return `
+              <tr class="hover:bg-cream/70 transition-colors">
+                <td class="py-2.5 px-3.5 font-medium text-espresso">${r.name}</td>
+                <td class="py-2.5 px-3.5 text-right font-semibold text-espresso whitespace-nowrap">${r.grams} ${unit}</td>
+                <td class="py-2.5 px-3.5 text-right text-slateInk whitespace-nowrap">${r.bakerPct} %</td>
+                <td class="py-2.5 px-3.5 text-xs text-mutedInk">${r.note}</td>
+              </tr>
+            `;
+          })
+          .join('');
+
+        renderSteps(recipe.steps);
+      }
+
+      function renderSteps(steps) {
+        const container = document.getElementById('stepsContainer');
+        container.innerHTML = '';
+
+        let completedCount = 0;
+        steps.forEach((s) => {
+          if (state.completedSteps[s.id]) completedCount++;
+        });
+
+        const total = steps.length || 1;
+        const pct = Math.round((completedCount / total) * 100);
+        document.getElementById('progressSummary').textContent =
+          `${completedCount} von ${steps.length} Schritten erledigt · ${pct} % Fortschritt`;
+        document.getElementById('progressBarFill').style.width = `${pct}%`;
+
+        steps.forEach((step) => {
+          const isDone = Boolean(state.completedSteps[step.id]);
+          const card = document.createElement('div');
+          card.className = `rounded-xl border p-3.5 sm:p-4 transition-all ${
+            isDone ? 'bg-sageLight/55 border-sage/35 opacity-85' : 'bg-cream/80 border-oat'
+          }`;
+
+          card.innerHTML = `
+            <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+              <label class="flex items-start gap-3 cursor-pointer flex-1">
+                <input
+                  type="checkbox"
+                  data-step-id="${step.id}"
+                  ${isDone ? 'checked' : ''}
+                  class="step-cb mt-1 w-4 h-4 rounded border-oat text-sage focus:ring-sage cursor-pointer"
+                />
+                <div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-sm font-bold ${isDone ? 'line-through text-mutedInk' : 'text-espresso'}">
+                      ${step.title}
+                    </span>
+                    <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-surface border border-oat text-slateInk">
+                      ${step.durationText}
+                    </span>
+                  </div>
+                  <p class="text-xs text-slateInk mt-1 leading-relaxed">${step.desc}</p>
+                </div>
+              </label>
+
+              <button
+                type="button"
+                data-minutes="${step.timerMinutes}"
+                data-label="${step.timerLabel}"
+                class="step-timer-btn shrink-0 self-start px-3 py-1.5 rounded-lg bg-surface hover:bg-sand border border-oat text-xs font-semibold text-espresso cursor-pointer transition-colors"
+              >
+                Timer: ${step.timerMinutes}m
+              </button>
+            </div>
+          `;
+
+          container.appendChild(card);
+        });
+
+        container.querySelectorAll('.step-cb').forEach((cb) => {
+          cb.addEventListener('change', (e) => {
+            state.completedSteps[e.target.dataset.stepId] = e.target.checked;
+            renderSteps(steps);
+          });
+        });
+
+        container.querySelectorAll('.step-timer-btn').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            const mins = Number(e.target.dataset.minutes);
+            const lbl = e.target.dataset.label;
+            setTimer(mins, lbl, true);
+            showToast(`Timer „${lbl}“ (${mins} min) gestartet.`);
+          });
+        });
+      }
+
+      // =========================================================================
+      // 8. KÜCHEN-MINUTEN-TIMER
+      // =========================================================================
+      function formatClock(sec) {
+        const safe = Math.max(0, sec);
+        const m = Math.floor(safe / 60);
+        const s = safe % 60;
+        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      }
+
+      function renderTimer() {
+        document.getElementById('timerDisplay').textContent = formatClock(state.timer.remainingSeconds);
+        document.getElementById('timerLabel').textContent = `Küchen-Timer · ${state.timer.label}`;
+        document.getElementById('timerToggleBtn').textContent = state.timer.running ? 'Pause' : 'Start';
+      }
+
+      function stopTimer() {
+        if (state.timer.intervalId) {
+          clearInterval(state.timer.intervalId);
+          state.timer.intervalId = null;
+        }
+        state.timer.running = false;
+      }
+
+      function setTimer(minutes, label, autoStart = false) {
+        stopTimer();
+        state.timer.totalSeconds = minutes * 60;
+        state.timer.remainingSeconds = minutes * 60;
+        state.timer.label = label;
+        renderTimer();
+        if (autoStart) startTimer();
+      }
+
+      function startTimer() {
+        if (state.timer.running) return;
+        if (state.timer.remainingSeconds <= 0) {
+          state.timer.remainingSeconds = state.timer.totalSeconds;
+        }
+        state.timer.running = true;
+        renderTimer();
+
+        state.timer.intervalId = setInterval(() => {
+          if (state.timer.remainingSeconds > 0) {
+            state.timer.remainingSeconds -= 1;
+            renderTimer();
+          } else {
+            stopTimer();
+            renderTimer();
+            showToast(`Timer „${state.timer.label}“ ist abgelaufen!`);
+          }
+        }, 1000);
+      }
+
+      function addTimerSeconds(deltaSec) {
+        state.timer.remainingSeconds = Math.max(0, state.timer.remainingSeconds + deltaSec);
+        if (state.timer.remainingSeconds > state.timer.totalSeconds) {
+          state.timer.totalSeconds = state.timer.remainingSeconds;
+        }
+        renderTimer();
+      }
+
+      // =========================================================================
+      // 9. EVENT-BINDINGS & INITIALISIERUNG
+      // =========================================================================
+      function syncGoalWeightUI(weight) {
+        state.goal.breadWeight = weight;
+        document.getElementById('goalWeightSlider').value = String(weight);
+        document.getElementById('goalWeightReadout').textContent = `${weight} g`;
+
+        document.querySelectorAll('.goal-weight-btn').forEach((btn) => {
+          const isMatch = Number(btn.dataset.weight) === weight;
+          btn.className = isMatch
+            ? 'goal-weight-btn py-2 px-3 rounded-xl border text-sm font-semibold transition-all cursor-pointer border-crust bg-crust text-surface shadow-2xs'
+            : 'goal-weight-btn py-2 px-3 rounded-xl border text-sm font-semibold transition-all cursor-pointer border-oat bg-cream text-slateInk hover:border-crust/60';
+        });
+      }
+
+      function switchMode(mode) {
+        state.mode = mode;
+        const goalBtn = document.getElementById('modeBtnGoal');
+        const ingBtn = document.getElementById('modeBtnIngredients');
+        const goalPanel = document.getElementById('goalPanel');
+        const ingPanel = document.getElementById('ingredientsPanel');
+
+        if (mode === 'goal') {
+          goalBtn.setAttribute('aria-selected', 'true');
+          ingBtn.setAttribute('aria-selected', 'false');
+          goalBtn.className = 'px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer bg-espresso text-surface shadow-2xs';
+          ingBtn.className = 'px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer text-slateInk hover:text-espresso';
+          goalPanel.classList.remove('hidden');
+          ingPanel.classList.add('hidden');
+          state.completedSteps = {};
+          renderRecipe(buildGoalRecipe());
+        } else {
+          ingBtn.setAttribute('aria-selected', 'true');
+          goalBtn.setAttribute('aria-selected', 'false');
+          ingBtn.className = 'px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer bg-espresso text-surface shadow-2xs';
+          goalBtn.className = 'px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer text-slateInk hover:text-espresso';
+          ingPanel.classList.remove('hidden');
+          goalPanel.classList.add('hidden');
+          updateLiveAnalysis();
+          state.completedSteps = {};
+          renderRecipe(buildIngredientsRecipe(false));
+        }
+      }
+
+      function bindEvents() {
+        // Modus-Umschalter
+        document.getElementById('modeBtnGoal').addEventListener('click', () => switchMode('goal'));
+        document.getElementById('modeBtnIngredients').addEventListener('click', () => switchMode('ingredients'));
+
+        // Ofen-Profil
+        document.getElementById('ovenSelect').addEventListener('change', (e) => {
+          state.ovenKey = e.target.value;
+          state.completedSteps = {};
+          if (state.mode === 'goal') {
+            renderRecipe(buildGoalRecipe());
+          } else {
+            updateLiveAnalysis();
+            renderRecipe(buildIngredientsRecipe(false));
+          }
+        });
+
+        // Zielmodus: Gewicht-Buttons & Slider
+        document.querySelectorAll('.goal-weight-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            syncGoalWeightUI(Number(btn.dataset.weight));
+            renderRecipe(buildGoalRecipe());
+          });
+        });
+
+        document.getElementById('goalWeightSlider').addEventListener('input', (e) => {
+          const val = Number(e.target.value);
+          state.goal.breadWeight = val;
+          document.getElementById('goalWeightReadout').textContent = `${val} g`;
+          document.querySelectorAll('.goal-weight-btn').forEach((btn) => {
+            const isMatch = Number(btn.dataset.weight) === val;
+            btn.className = isMatch
+              ? 'goal-weight-btn py-2 px-3 rounded-xl border text-sm font-semibold transition-all cursor-pointer border-crust bg-crust text-surface shadow-2xs'
+              : 'goal-weight-btn py-2 px-3 rounded-xl border text-sm font-semibold transition-all cursor-pointer border-oat bg-cream text-slateInk hover:border-crust/60';
+          });
+          renderRecipe(buildGoalRecipe());
+        });
+
+        // Zielmodus: Kruste
+        document.querySelectorAll('.goal-crust-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.goal.crust = btn.dataset.crust;
+            document.querySelectorAll('.goal-crust-btn').forEach((b) => {
+              const active = b.dataset.crust === state.goal.crust;
+              b.className = active
+                ? 'goal-crust-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer border-crust bg-crustLight text-espresso ring-1 ring-crust/30'
+                : 'goal-crust-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer border-oat bg-cream text-slateInk hover:border-crust/60';
+            });
+            renderRecipe(buildGoalRecipe());
+          });
+        });
+
+        // Zielmodus: Krume
+        document.querySelectorAll('.goal-crumb-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.goal.crumb = btn.dataset.crumb;
+            document.querySelectorAll('.goal-crumb-btn').forEach((b) => {
+              const active = b.dataset.crumb === state.goal.crumb;
+              b.className = active
+                ? 'goal-crumb-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer border-crust bg-crustLight text-espresso ring-1 ring-crust/30 flex items-center justify-between gap-2'
+                : 'goal-crumb-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer border-oat bg-cream text-slateInk hover:border-crust/60 flex items-center justify-between gap-2';
+            });
+            renderRecipe(buildGoalRecipe());
+          });
+        });
+
+        // Zielmodus: Säureprofil
+        document.querySelectorAll('.goal-acidity-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.goal.acidity = btn.dataset.acidity;
+            document.querySelectorAll('.goal-acidity-btn').forEach((b) => {
+              const active = b.dataset.acidity === state.goal.acidity;
+              b.className = active
+                ? 'goal-acidity-btn py-2 px-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer border-crust bg-crust text-surface shadow-2xs'
+                : 'goal-acidity-btn py-2 px-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer border-oat bg-cream text-slateInk hover:border-crust/60';
+            });
+            renderRecipe(buildGoalRecipe());
+          });
+        });
+
+        // Zielmodus: Zeitfenster
+        document.querySelectorAll('.goal-schedule-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.goal.schedule = btn.dataset.schedule;
+            document.querySelectorAll('.goal-schedule-btn').forEach((b) => {
+              const active = b.dataset.schedule === state.goal.schedule;
+              b.className = active
+                ? 'goal-schedule-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer border-crust bg-crustLight text-espresso ring-1 ring-crust/30'
+                : 'goal-schedule-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer border-oat bg-cream text-slateInk hover:border-crust/60';
+            });
+            state.completedSteps = {};
+            renderRecipe(buildGoalRecipe());
+          });
+        });
+
+        document.getElementById('generateGoalBtn').addEventListener('click', () => {
+          state.completedSteps = {};
+          renderRecipe(buildGoalRecipe());
+          showToast('Zielbasiertes Rezept aktualisiert.');
+        });
+
+        // Zutatenmodus: Controls
+        document.getElementById('addFlourRowBtn').addEventListener('click', () => {
+          state.ingredients.flours.push({
+            id: 'f_' + Date.now(),
+            flourKey: 'weizen_550',
+            grams: 100,
+            variable: true
+          });
+          renderFlourRows();
+          updateLiveAnalysis();
+        });
+
+        ['starterInput', 'yeastInput', 'waterInput', 'saltInput'].forEach((id) => {
+          document.getElementById(id).addEventListener('input', (e) => {
+            const val = Math.max(0, Number(e.target.value) || 0);
+            if (id === 'starterInput') state.ingredients.starterGrams = val;
+            if (id === 'yeastInput') state.ingredients.yeastGrams = val;
+            if (id === 'waterInput') state.ingredients.waterMl = val;
+            if (id === 'saltInput') state.ingredients.saltGrams = val;
+            updateLiveAnalysis();
+          });
+        });
+
+        document.getElementById('generateIngredientsBtn').addEventListener('click', () => {
+          state.completedSteps = {};
+          const generated = buildIngredientsRecipe(true);
+          renderFlourRows();
+          document.getElementById('waterInput').value = String(
+            Math.max(0, Number(state.ingredients.waterMl) || 0)
+          );
+          updateLiveAnalysis();
+          renderRecipe(generated);
+          showToast('Passendes Rezept aus deinen Zutaten generiert.');
+        });
+
+        // Ablauf-Reset
+        document.getElementById('resetStepsBtn').addEventListener('click', () => {
+          state.completedSteps = {};
+          if (state.currentRecipe) {
+            renderSteps(state.currentRecipe.steps);
+          }
+          showToast('Alle Arbeitsschritte zurückgesetzt.');
+        });
+
+        // Timer-Buttons
+        document.getElementById('timerToggleBtn').addEventListener('click', () => {
+          if (state.timer.running) {
+            stopTimer();
+            renderTimer();
+          } else {
+            startTimer();
+          }
+        });
+
+        document.getElementById('timerPlus1Btn').addEventListener('click', () => {
+          addTimerSeconds(60);
+        });
+
+        document.getElementById('timerPlus5Btn').addEventListener('click', () => {
+          addTimerSeconds(300);
+        });
+
+        document.getElementById('timerResetBtn').addEventListener('click', () => {
+          stopTimer();
+          state.timer.remainingSeconds = state.timer.totalSeconds;
+          renderTimer();
+        });
+
+        document.querySelectorAll('.timer-preset-btn').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            const mins = Number(e.target.dataset.minutes);
+            const lbl = e.target.dataset.label;
+            setTimer(mins, lbl, false);
+            showToast(`Preset „${lbl}“ geladen.`);
+          });
+        });
+
+        // Lokales Speichern
+        document.getElementById('saveRecipeBtn').addEventListener('click', () => {
+          if (!state.currentRecipe) return;
+          const existing = loadSavedRecipes();
+          const entry = {
+            ...state.currentRecipe,
+            savedId: 'saved_' + Date.now()
+          };
+          const nextList = [entry, ...existing].slice(0, 12);
+          persistSavedRecipes(nextList);
+          renderSavedRecipes();
+          showToast(`„${entry.title}“ lokal gespeichert.`);
+        });
+      }
+
+      function init() {
+        renderFlourRows();
+        bindEvents();
+        updateLiveAnalysis();
+        renderTimer();
+        renderSavedRecipes();
+        renderRecipe(buildGoalRecipe());
+      }
+
+      document.addEventListener('DOMContentLoaded', init);
+    })();
+  </script>
+</body>
+</html>
