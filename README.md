@@ -17,6 +17,8 @@ Küchen-Ablauf & Minuten-Timer: Abhakbare Arbeitsschritte (Autolyse, Kneten, Sto
 
 Lokale Speicherung: Eigene Rezepte lassen sich direkt im Browser über localStorage speichern, erneut laden und löschen.
 
+Rezept-Export: Jedes gespeicherte Rezept lässt sich über „Export“ als PDF herunterladen, drucken (bzw. über den Druckdialog als PDF sichern) und auf Geräten mit Web Share API (z. B. iPhone/iPad) direkt als PDF teilen. Das PDF enthält Kennzahlen, Einwaage mit Bäckerprozenten, Hinweise und den Küchen-Ablauf. Für die PDF-Erzeugung wird jsPDF per CDN geladen; der Export braucht daher beim ersten Laden eine Internetverbindung.
+
 Unterstützte deutsche Mehltypen
 Kategorie
 Typen in Backdat
@@ -39,7 +41,7 @@ Nutzung & Start
 
 Da Backdat als eigenständige HTML-Web-App aufgebaut ist, wird kein Build-Server zwingend benötigt:
 
-Die HTML-Datei (backdat-mockup.html) in einem aktuellen Webbrowser öffnen.
+Die HTML-Datei (index.html) in einem aktuellen Webbrowser öffnen.
 Oben rechts den gewünschten Modus (Zielbasiert oder Zutatenbasiert (Reverse)) und das Ofen-Profil wählen.
 Parameter bzw. Vorräte anpassen, Rezept generieren und den Küchen-Ablauf samt Timer nutzen.
 
@@ -49,5 +51,5 @@ Datenhaltung
 
 
 
-Gespeicherte Rezepte werden ausschließlich lokal im jeweiligen Browser unter dem Schlüssel backdat_saved_recipes_v1 (localStorage) abgelegt und nicht an externe Server übertragen.
+Gespeicherte Rezepte werden ausschließlich lokal im jeweiligen Browser unter dem Schlüssel backdat_saved_recipes_v1 (localStorage) abgelegt und nicht an externe Server übertragen. Neu gespeicherte Rezepte enthalten zusätzlich das Speicherdatum (savedAt) und die Eingabeparameter (inputs: Modus, Ofenprofil sowie Zielparameter bzw. Vorräte). Ältere Einträge ohne diese Felder bleiben gültig.
 
