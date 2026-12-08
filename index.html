@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Backdat — Artisanale Brot-Web-App · Deutsche Mehltypen</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <!-- jsPDF für den PDF-Export gespeicherter Rezepte -->
+  <script
+    src="https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js"
+    integrity="sha384-qovJwSBbRDPP5cEjCp8S0UP66wrvnjaa60XMOGzTNanrThcrGfXfnZkvgY8N1KT3"
+    crossorigin="anonymous"
+    defer
+  ></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -56,6 +63,81 @@
     ::-webkit-scrollbar-thumb {
       background: #C9B7A3;
       border-radius: 9999px;
+    }
+
+    /* Druckansicht: Nur das gewählte Rezept aus #printArea drucken */
+    #printArea {
+      display: none;
+    }
+    @media print {
+      @page {
+        margin: 16mm 14mm;
+      }
+      body {
+        background: #fff !important;
+        color: #000 !important;
+      }
+      #app,
+      #toastBanner {
+        display: none !important;
+      }
+      #printArea {
+        display: block;
+        font-family: 'Inter', system-ui, -apple-system, sans-serif;
+        font-size: 10.5pt;
+        line-height: 1.4;
+        color: #000;
+      }
+      #printArea h1 {
+        font-family: 'Fraunces', Georgia, serif;
+        font-size: 20pt;
+        font-weight: 700;
+        margin: 0 0 2pt;
+      }
+      #printArea h2 {
+        font-size: 12pt;
+        font-weight: 700;
+        margin: 14pt 0 5pt;
+        border-bottom: 1px solid #999;
+        padding-bottom: 2pt;
+      }
+      #printArea .print-meta {
+        font-size: 9pt;
+        color: #444;
+      }
+      #printArea table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      #printArea th,
+      #printArea td {
+        text-align: left;
+        padding: 3pt 4pt;
+        border-bottom: 1px solid #ddd;
+        vertical-align: top;
+      }
+      #printArea .num {
+        text-align: right;
+        white-space: nowrap;
+      }
+      #printArea .kpis {
+        display: flex;
+        gap: 18pt;
+        margin-top: 8pt;
+      }
+      #printArea .kpis b {
+        display: block;
+        font-size: 12pt;
+      }
+      #printArea ul,
+      #printArea ol {
+        margin: 0;
+        padding-left: 16pt;
+      }
+      #printArea li {
+        margin-bottom: 4pt;
+        break-inside: avoid;
+      }
     }
   </style>
 </head>
@@ -639,6 +721,9 @@
 
   </div>
 
+  <!-- Druckbereich: wird beim Drucken eines Rezepts befüllt -->
+  <div id="printArea"></div>
+
   <!-- ANWENDUNGSLOGIK -->
   <script>
     (function () {
@@ -828,6 +913,9 @@
         }
       }
 
+      // Rezept, dessen Export-Optionen gerade aufgeklappt sind
+      let openExportId = null;
+
       function renderSavedRecipes() {
         const listEl = document.getElementById('savedRecipesList');
         const recipes = loadSavedRecipes();
@@ -841,14 +929,19 @@
           return;
         }
 
+        const shareSupported = canSharePdfFiles();
+
         listEl.innerHTML = recipes
           .map((item) => {
+            const savedDate = formatSavedDate(item);
+            const exportOpen = openExportId === item.savedId;
             return `
-              <div class="rounded-xl bg-cream border border-oat p-3 flex items-center justify-between gap-2">
+              <div class="rounded-xl bg-cream border border-oat p-3 space-y-2">
+              <div class="flex items-center justify-between gap-2">
                 <div class="min-w-0">
                   <div class="text-xs font-bold text-espresso truncate">${item.title}</div>
                   <div class="text-[11px] text-mutedInk">
-                    ~${item.actualBreadWeight} g Brot · ${item.hydration} % Hydratation · TA ${item.doughAusbeute}
+                    ~${item.actualBreadWeight} g Brot · ${item.hydration} % Hydratation · TA ${item.doughAusbeute}${savedDate ? ` · ${savedDate}` : ''}
                   </div>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
@@ -861,6 +954,14 @@
                   </button>
                   <button
                     type="button"
+                    data-export-toggle-id="${item.savedId}"
+                    aria-expanded="${exportOpen ? 'true' : 'false'}"
+                    class="export-toggle-btn px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${exportOpen ? 'bg-crust text-surface border-crust' : 'bg-surface hover:bg-sand border-oat text-espresso'}"
+                  >
+                    Export
+                  </button>
+                  <button
+                    type="button"
                     data-delete-id="${item.savedId}"
                     class="delete-saved-btn px-2 py-1 rounded-lg text-xs text-mutedInk hover:text-crustDark hover:bg-sand cursor-pointer transition-colors"
                     title="Rezept löschen"
@@ -869,9 +970,66 @@
                   </button>
                 </div>
               </div>
+              ${exportOpen ? `
+              <div class="flex flex-wrap items-center gap-1.5 border-t border-oat pt-2">
+                <button
+                  type="button"
+                  data-pdf-id="${item.savedId}"
+                  class="export-pdf-btn px-2.5 py-1 rounded-lg bg-surface hover:bg-sand border border-oat text-xs font-semibold text-espresso cursor-pointer transition-colors"
+                >
+                  PDF herunterladen
+                </button>
+                ${shareSupported ? `
+                <button
+                  type="button"
+                  data-share-id="${item.savedId}"
+                  class="export-share-btn px-2.5 py-1 rounded-lg bg-surface hover:bg-sand border border-oat text-xs font-semibold text-espresso cursor-pointer transition-colors"
+                >
+                  Teilen
+                </button>` : ''}
+                <button
+                  type="button"
+                  data-print-id="${item.savedId}"
+                  class="export-print-btn px-2.5 py-1 rounded-lg bg-surface hover:bg-sand border border-oat text-xs font-semibold text-espresso cursor-pointer transition-colors"
+                >
+                  Drucken
+                </button>
+              </div>` : ''}
+              </div>
             `;
           })
           .join('');
+
+        const findSaved = (id) => recipes.find((r) => r.savedId === id);
+
+        listEl.querySelectorAll('.export-toggle-btn').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            const id = e.currentTarget.dataset.exportToggleId;
+            openExportId = openExportId === id ? null : id;
+            renderSavedRecipes();
+          });
+        });
+
+        listEl.querySelectorAll('.export-pdf-btn').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            const found = findSaved(e.currentTarget.dataset.pdfId);
+            if (found) downloadRecipePdf(found);
+          });
+        });
+
+        listEl.querySelectorAll('.export-share-btn').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            const found = findSaved(e.currentTarget.dataset.shareId);
+            if (found) shareRecipePdf(found);
+          });
+        });
+
+        listEl.querySelectorAll('.export-print-btn').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            const found = findSaved(e.currentTarget.dataset.printId);
+            if (found) printRecipe(found);
+          });
+        });
 
         listEl.querySelectorAll('.load-saved-btn').forEach((btn) => {
           btn.addEventListener('click', (e) => {
@@ -894,6 +1052,357 @@
             showToast('Gespeichertes Rezept entfernt.');
           });
         });
+      }
+
+      // =========================================================================
+      // 3b. EXPORT GESPEICHERTER REZEPTE (PDF, TEILEN, DRUCKEN)
+      // =========================================================================
+      const MODE_LABELS = {
+        goal: 'Zielbasiert',
+        ingredients: 'Zutatenbasiert (Reverse)'
+      };
+
+      function unitFor(row) {
+        return row.name.toLowerCase().includes('wasser') ? 'ml' : 'g';
+      }
+
+      function escapeHtml(value) {
+        return String(value ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      // Speicherdatum: neues Feld savedAt, bei älteren Einträgen aus der savedId abgeleitet
+      function getSavedDate(recipe) {
+        if (recipe.savedAt) {
+          const d = new Date(recipe.savedAt);
+          if (!Number.isNaN(d.getTime())) return d;
+        }
+        const match = /^saved_(\d+)$/.exec(recipe.savedId || '');
+        return match ? new Date(Number(match[1])) : null;
+      }
+
+      function formatSavedDate(recipe) {
+        const d = getSavedDate(recipe);
+        return d ? d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
+      }
+
+      function slugify(text) {
+        const slug = String(text || 'rezept')
+          .toLowerCase()
+          .replace(/ä/g, 'ae')
+          .replace(/ö/g, 'oe')
+          .replace(/ü/g, 'ue')
+          .replace(/ß/g, 'ss')
+          .normalize('NFKD')
+          .replace(/[̀-ͯ]/g, '')
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, 60)
+          .replace(/-+$/g, '');
+        return slug || 'rezept';
+      }
+
+      function pdfFileName(recipe) {
+        return `backdat-${slugify(recipe.title)}.pdf`;
+      }
+
+      // Die PDF-Standardschrift kennt nur WinAnsi-Zeichen (Latin-1 plus u. a. – „ “ € …).
+      // Alles andere wird ersetzt, damit keine kaputten Zeichen im PDF landen.
+      const PDF_CHAR_MAP = { '→': '->', '≈': '~', '✕': 'x', '≤': '<=', '≥': '>=', '−': '-', ' ': ' ', ' ': ' ' };
+      const WIN_ANSI_EXTRA = '€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ';
+      function pdfSafe(text) {
+        return Array.from(String(text ?? ''))
+          .map((ch) => {
+            if (PDF_CHAR_MAP[ch] !== undefined) return PDF_CHAR_MAP[ch];
+            if (ch.codePointAt(0) <= 0xff || WIN_ANSI_EXTRA.includes(ch)) return ch;
+            return '?';
+          })
+          .join('');
+      }
+
+      function buildRecipePdf(recipe) {
+        if (!window.jspdf || !window.jspdf.jsPDF) {
+          throw new Error('jsPDF nicht geladen');
+        }
+        const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
+        const pageW = doc.internal.pageSize.getWidth();
+        const pageH = doc.internal.pageSize.getHeight();
+        const margin = 18;
+        const contentW = pageW - 2 * margin;
+        const bottomLimit = pageH - 18;
+        const ink = [35, 25, 20];
+        const muted = [110, 98, 90];
+        const accent = [160, 82, 45];
+        let y = margin;
+
+        const setFont = (size, style = 'normal', color = ink) => {
+          doc.setFont('helvetica', style);
+          doc.setFontSize(size);
+          doc.setTextColor(color[0], color[1], color[2]);
+        };
+        const lineH = (size) => size * 0.3528 * 1.35; // pt -> mm inkl. Zeilenabstand
+        const ensureSpace = (needed) => {
+          if (y + needed > bottomLimit) {
+            doc.addPage();
+            y = margin;
+          }
+        };
+        const writeWrapped = (text, x, width, size, style, color) => {
+          setFont(size, style, color);
+          const lines = doc.splitTextToSize(pdfSafe(text), width);
+          lines.forEach((line) => {
+            ensureSpace(lineH(size));
+            doc.text(line, x, y + lineH(size) * 0.75);
+            y += lineH(size);
+          });
+        };
+        const sectionHeading = (text) => {
+          ensureSpace(14);
+          y += 4;
+          setFont(12, 'bold', accent);
+          doc.text(pdfSafe(text), margin, y + 4);
+          y += 6;
+          doc.setDrawColor(210, 200, 188);
+          doc.setLineWidth(0.3);
+          doc.line(margin, y, pageW - margin, y);
+          y += 3;
+        };
+
+        // Kopf
+        setFont(8, 'bold', accent);
+        doc.text('BACKDAT · REZEPT', margin, y + 3);
+        y += 6;
+        writeWrapped(recipe.title, margin, contentW, 18, 'bold');
+        y += 1;
+        if (recipe.subtitle) writeWrapped(recipe.subtitle, margin, contentW, 10, 'normal', muted);
+        const metaParts = [MODE_LABELS[recipe.mode] || '', recipe.ovenLabel || ''];
+        const savedDate = formatSavedDate(recipe);
+        if (savedDate) metaParts.push(`Gespeichert am ${savedDate}`);
+        writeWrapped(metaParts.filter(Boolean).join(' · '), margin, contentW, 9, 'normal', muted);
+        y += 4;
+
+        // Kennzahlen
+        const kpis = [
+          ['Fertiges Brot ca.', `${recipe.actualBreadWeight} g`],
+          ['Teiggewicht ca.', `${recipe.doughWeight} g`],
+          ['Hydratation', `${recipe.hydration} %`],
+          ['Teigausbeute', `TA ${recipe.doughAusbeute}`]
+        ];
+        const boxW = (contentW - 3 * 3) / 4;
+        ensureSpace(16);
+        kpis.forEach(([label, value], i) => {
+          const x = margin + i * (boxW + 3);
+          doc.setFillColor(246, 240, 232);
+          doc.setDrawColor(225, 214, 200);
+          doc.roundedRect(x, y, boxW, 14, 1.5, 1.5, 'FD');
+          setFont(8, 'normal', muted);
+          doc.text(pdfSafe(label), x + 3, y + 5);
+          setFont(12, 'bold');
+          doc.text(pdfSafe(value), x + 3, y + 11);
+        });
+        y += 17;
+
+        // Einwaage-Tabelle
+        sectionHeading('Einwaage & Bäckerprozente');
+        const col = {
+          name: { x: margin, w: 64 },
+          amount: { right: margin + 90 },
+          pct: { right: margin + 110 },
+          note: { x: margin + 115, w: contentW - 115 }
+        };
+        setFont(8, 'bold', muted);
+        doc.text('ZUTAT', col.name.x, y + 3);
+        doc.text('MENGE', col.amount.right, y + 3, { align: 'right' });
+        doc.text('BÄCKER-%', col.pct.right, y + 3, { align: 'right' });
+        doc.text('HINWEIS', col.note.x, y + 3);
+        y += 5;
+        (recipe.rows || []).forEach((row) => {
+          setFont(9.5, 'bold');
+          const nameLines = doc.splitTextToSize(pdfSafe(row.name), col.name.w);
+          setFont(8.5, 'normal', muted);
+          const noteLines = doc.splitTextToSize(pdfSafe(row.note || ''), col.note.w);
+          const rowH = Math.max(nameLines.length * lineH(9.5), noteLines.length * lineH(8.5)) + 2;
+          ensureSpace(rowH);
+          const baseY = y + lineH(9.5) * 0.75 + 1;
+          setFont(9.5, 'bold');
+          doc.text(nameLines, col.name.x, baseY, { lineHeightFactor: 1.35 });
+          setFont(9.5, 'normal');
+          doc.text(pdfSafe(`${row.grams} ${unitFor(row)}`), col.amount.right, baseY, { align: 'right' });
+          doc.text(pdfSafe(`${row.bakerPct} %`), col.pct.right, baseY, { align: 'right' });
+          setFont(8.5, 'normal', muted);
+          doc.text(noteLines, col.note.x, baseY, { lineHeightFactor: 1.35 });
+          y += rowH;
+          doc.setDrawColor(230, 222, 212);
+          doc.setLineWidth(0.2);
+          doc.line(margin, y, pageW - margin, y);
+        });
+        y += 2;
+        writeWrapped(`Gesamtmehl: ${recipe.totalFlour} g (inkl. ASG-Mehl) · Basis 100 %`, margin, contentW, 8.5, 'normal', muted);
+
+        // Hinweise
+        if (recipe.notes && recipe.notes.length) {
+          sectionHeading('Hinweise');
+          recipe.notes.forEach((note) => {
+            setFont(9.5, 'normal');
+            const lines = doc.splitTextToSize(pdfSafe(note), contentW - 5);
+            lines.forEach((line, i) => {
+              ensureSpace(lineH(9.5));
+              if (i === 0) doc.text('•', margin, y + lineH(9.5) * 0.75);
+              doc.text(line, margin + 5, y + lineH(9.5) * 0.75);
+              y += lineH(9.5);
+            });
+            y += 1;
+          });
+        }
+
+        // Küchen-Ablauf
+        if (recipe.steps && recipe.steps.length) {
+          sectionHeading('Küchen-Ablauf');
+          recipe.steps.forEach((step) => {
+            ensureSpace(lineH(10.5) + lineH(9.5) * 2);
+            setFont(10.5, 'bold');
+            doc.text(pdfSafe(step.title), margin, y + lineH(10.5) * 0.75);
+            if (step.durationText) {
+              setFont(9, 'normal', accent);
+              doc.text(pdfSafe(step.durationText), pageW - margin, y + lineH(10.5) * 0.75, { align: 'right' });
+            }
+            y += lineH(10.5);
+            writeWrapped(step.desc, margin, contentW, 9.5, 'normal');
+            y += 2.5;
+          });
+        }
+
+        // Fußzeile auf jeder Seite
+        const pageCount = doc.getNumberOfPages();
+        const exportDate = new Date().toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+        for (let i = 1; i <= pageCount; i += 1) {
+          doc.setPage(i);
+          setFont(8, 'normal', muted);
+          doc.text(pdfSafe(`Erstellt mit Backdat am ${exportDate}`), margin, pageH - 10);
+          doc.text(`Seite ${i} von ${pageCount}`, pageW - margin, pageH - 10, { align: 'right' });
+        }
+
+        doc.setProperties({
+          title: pdfSafe(recipe.title),
+          subject: 'Brotrezept',
+          creator: 'Backdat'
+        });
+        return doc.output('blob');
+      }
+
+      function createRecipePdfFile(recipe) {
+        try {
+          const blob = buildRecipePdf(recipe);
+          return new File([blob], pdfFileName(recipe), { type: 'application/pdf' });
+        } catch (e) {
+          showToast('PDF konnte nicht erstellt werden. Bitte Internetverbindung prüfen und Seite neu laden.');
+          return null;
+        }
+      }
+
+      function downloadRecipePdf(recipe) {
+        const file = createRecipePdfFile(recipe);
+        if (!file) return;
+        const url = URL.createObjectURL(file);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = file.name;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        showToast(`PDF „${recipe.title}“ erstellt.`);
+      }
+
+      // Web Share API mit Dateien (v. a. iPhone/iPad, Android, Safari auf dem Mac)
+      function canSharePdfFiles() {
+        if (typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') return false;
+        try {
+          const probe = new File([new Blob(['%PDF-1.4'])], 'probe.pdf', { type: 'application/pdf' });
+          return navigator.canShare({ files: [probe] });
+        } catch (e) {
+          return false;
+        }
+      }
+
+      async function shareRecipePdf(recipe) {
+        const file = createRecipePdfFile(recipe);
+        if (!file) return;
+        if (!navigator.canShare || !navigator.canShare({ files: [file] })) {
+          downloadRecipePdf(recipe);
+          return;
+        }
+        try {
+          await navigator.share({ files: [file], title: recipe.title });
+        } catch (e) {
+          if (e && e.name === 'AbortError') return; // Nutzer hat das Teilen abgebrochen
+          showToast('Teilen nicht möglich. Das PDF wird stattdessen heruntergeladen.');
+          downloadRecipePdf(recipe);
+        }
+      }
+
+      function buildPrintHtml(recipe) {
+        const metaParts = [MODE_LABELS[recipe.mode] || '', recipe.ovenLabel || ''];
+        const savedDate = formatSavedDate(recipe);
+        if (savedDate) metaParts.push(`Gespeichert am ${savedDate}`);
+
+        const rowsHtml = (recipe.rows || [])
+          .map((r) => `
+            <tr>
+              <td><strong>${escapeHtml(r.name)}</strong></td>
+              <td class="num">${escapeHtml(r.grams)} ${unitFor(r)}</td>
+              <td class="num">${escapeHtml(r.bakerPct)} %</td>
+              <td>${escapeHtml(r.note)}</td>
+            </tr>`)
+          .join('');
+        const notesHtml = (recipe.notes || []).map((n) => `<li>${escapeHtml(n)}</li>`).join('');
+        const stepsHtml = (recipe.steps || [])
+          .map((s) => `
+            <li>
+              <strong>${escapeHtml(s.title)}</strong>${s.durationText ? ` · ${escapeHtml(s.durationText)}` : ''}<br />
+              ${escapeHtml(s.desc)}
+            </li>`)
+          .join('');
+
+        return `
+          <div class="print-meta">BACKDAT · REZEPT</div>
+          <h1>${escapeHtml(recipe.title)}</h1>
+          <div class="print-meta">${escapeHtml(recipe.subtitle)}</div>
+          <div class="print-meta">${escapeHtml(metaParts.filter(Boolean).join(' · '))}</div>
+          <div class="kpis">
+            <div>Fertiges Brot ca.<b>${escapeHtml(recipe.actualBreadWeight)} g</b></div>
+            <div>Teiggewicht ca.<b>${escapeHtml(recipe.doughWeight)} g</b></div>
+            <div>Hydratation<b>${escapeHtml(recipe.hydration)} %</b></div>
+            <div>Teigausbeute<b>TA ${escapeHtml(recipe.doughAusbeute)}</b></div>
+          </div>
+          <h2>Einwaage &amp; Bäckerprozente</h2>
+          <table>
+            <thead><tr><th>Zutat</th><th class="num">Menge</th><th class="num">Bäcker-%</th><th>Hinweis</th></tr></thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+          <div class="print-meta">Gesamtmehl: ${escapeHtml(recipe.totalFlour)} g (inkl. ASG-Mehl) · Basis 100 %</div>
+          ${notesHtml ? `<h2>Hinweise</h2><ul>${notesHtml}</ul>` : ''}
+          ${stepsHtml ? `<h2>Küchen-Ablauf</h2><ol style="list-style:none;padding-left:0">${stepsHtml}</ol>` : ''}
+        `;
+      }
+
+      function printRecipe(recipe) {
+        const area = document.getElementById('printArea');
+        const previousTitle = document.title;
+        area.innerHTML = buildPrintHtml(recipe);
+        // Der Dokumenttitel wird beim „Als PDF sichern“ als Dateiname vorgeschlagen
+        document.title = `Backdat – ${recipe.title}`;
+        const cleanup = () => {
+          area.innerHTML = '';
+          document.title = previousTitle;
+          window.removeEventListener('afterprint', cleanup);
+        };
+        window.addEventListener('afterprint', cleanup);
+        window.print();
       }
 
       // =========================================================================
@@ -1062,6 +1571,11 @@
           doughAusbeute: actualTA,
           rows,
           notes,
+          inputs: {
+            mode: 'goal',
+            ovenKey: state.ovenKey,
+            goal: { ...state.goal }
+          },
           steps: buildSteps({
             schedule: state.goal.schedule,
             crust: state.goal.crust,
@@ -1301,6 +1815,11 @@
           doughAusbeute: res.doughAusbeute,
           rows,
           notes,
+          inputs: {
+            mode: 'ingredients',
+            ovenKey: state.ovenKey,
+            ingredients: JSON.parse(JSON.stringify(state.ingredients))
+          },
           steps: buildSteps({
             schedule: 'cold_overnight',
             crust: 'chestnut',
@@ -1548,7 +2067,7 @@
 
         document.getElementById('ingredientsTableBody').innerHTML = recipe.rows
           .map((r) => {
-            const unit = r.name.toLowerCase().includes('wasser') ? 'ml' : 'g';
+            const unit = unitFor(r);
             return `
               <tr class="hover:bg-cream/70 transition-colors">
                 <td class="py-2.5 px-3.5 font-medium text-espresso">${r.name}</td>
@@ -1928,7 +2447,8 @@
           const existing = loadSavedRecipes();
           const entry = {
             ...state.currentRecipe,
-            savedId: 'saved_' + Date.now()
+            savedId: 'saved_' + Date.now(),
+            savedAt: new Date().toISOString()
           };
           const nextList = [entry, ...existing].slice(0, 12);
           persistSavedRecipes(nextList);
