@@ -1037,9 +1037,12 @@
             const id = e.target.dataset.loadId;
             const found = recipes.find((r) => r.savedId === id);
             if (found) {
+              const restored = restoreRecipeInputs(found);
               state.completedSteps = {};
               renderRecipe(found);
-              showToast(`„${found.title}“ geladen.`);
+              showToast(restored
+                ? `„${found.title}“ geladen.`
+                : `„${found.title}“ geladen (nur Ansicht, ältere Version ohne Eingaben).`);
             }
           });
         });
@@ -1744,6 +1747,8 @@
 
         return {
           oven,
+          // Alle Mehlzeilen (inkl. 0 g) mit ggf. angepassten Mengen, ohne Katalogdaten
+          flours: rawFlours.map(({ catalog, ...row }) => row),
           finalActiveFlours,
           finalBaseFlour,
           starterGrams,
@@ -1765,8 +1770,27 @@
         };
       }
 
-      function buildIngredientsRecipe(applySuggestions = true) {
+      // Übernimmt die von analyzeIngredientsInput(true) angepassten Mengen in den Zustand,
+      // damit Eingabefelder, Live-Analyse, Rezept und gespeicherte inputs übereinstimmen.
+      function applyAnalysisToIngredients(res) {
+        state.ingredients.flours = res.flours.map((row) => ({ ...row }));
+        state.ingredients.starterGrams = res.starterGrams;
+        state.ingredients.waterMl = res.waterMl;
+        state.ingredients.saltGrams = res.saltGrams;
+      }
+
+      // Schreibt state.ingredients in alle Eingabefelder des Zutatenmodus
+      function syncIngredientInputs() {
+        renderFlourRows();
+        document.getElementById('starterInput').value = String(state.ingredients.starterGrams);
+        document.getElementById('yeastInput').value = String(state.ingredients.yeastGrams);
+        document.getElementById('waterInput').value = String(state.ingredients.waterMl);
+        document.getElementById('saltInput').value = String(state.ingredients.saltGrams);
+      }
+
+      function buildIngredientsRecipe(applySuggestions = false, priorAdjustments = []) {
         const res = analyzeIngredientsInput(applySuggestions);
+        const adjustments = [...priorAdjustments, ...res.adjustments];
         const denomFlour = Math.max(1, res.totalFlour);
 
         const rows = [];
@@ -1812,8 +1836,8 @@
         }
 
         const notes = [];
-        if (res.adjustments.length > 0) {
-          notes.push(...res.adjustments.map((a) => `Anpassung im Rezept: ${a}`));
+        if (adjustments.length > 0) {
+          notes.push(...adjustments.map((a) => `Anpassung im Rezept: ${a}`));
         }
         res.hints.forEach((h) => notes.push(h.text));
         notes.push(res.oven.steamNote);
@@ -2555,11 +2579,12 @@
 
         document.getElementById('generateIngredientsBtn').addEventListener('click', () => {
           state.completedSteps = {};
-          const generated = buildIngredientsRecipe(true);
-          renderFlourRows();
-          document.getElementById('waterInput').value = String(
-            Math.max(0, Number(state.ingredients.waterMl) || 0)
-          );
+          // Vorschläge berechnen, in den Zustand und die Felder übernehmen und das Rezept
+          // danach aus den angepassten Werten bauen (keine bereits erledigten Warnungen).
+          const applied = analyzeIngredientsInput(true);
+          applyAnalysisToIngredients(applied);
+          syncIngredientInputs();
+          const generated = buildIngredientsRecipe(false, applied.adjustments);
           updateLiveAnalysis();
           renderRecipe(generated);
           showToast('Passendes Rezept aus deinen Zutaten generiert.');
@@ -2612,6 +2637,10 @@
         // Lokales Speichern
         document.getElementById('saveRecipeBtn').addEventListener('click', () => {
           if (!state.currentRecipe) return;
+          if (!recipeMatchesInputs(state.currentRecipe)) {
+            state.completedSteps = {};
+            renderRecipe(state.mode === 'goal' ? buildGoalRecipe() : buildIngredientsRecipe(false));
+          }
           const existing = loadSavedRecipes();
           const entry = {
             ...state.currentRecipe,
@@ -2623,6 +2652,66 @@
           renderSavedRecipes();
           showToast(`„${entry.title}“ lokal gespeichert.`);
         });
+      }
+
+      // Momentaufnahme der Eingaben des aktuellen Modus (gleiche Form wie recipe.inputs)
+      function currentInputsSnapshot() {
+        return state.mode === 'goal'
+          ? { mode: 'goal', ovenKey: state.ovenKey, goal: { ...state.goal } }
+          : { mode: 'ingredients', ovenKey: state.ovenKey, ingredients: JSON.parse(JSON.stringify(state.ingredients)) };
+      }
+
+      function recipeMatchesInputs(recipe) {
+        return !!recipe && !!recipe.inputs &&
+          JSON.stringify(recipe.inputs) === JSON.stringify(currentInputsSnapshot());
+      }
+
+      // Setzt die Ziel-Optionen-Buttons passend zu state.goal
+      function syncGoalOptionsUI() {
+        syncGoalWeightUI(state.goal.breadWeight);
+        const groups = [
+          ['.goal-crust-btn', 'crust', state.goal.crust,
+            'goal-crust-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer border-crust bg-crustLight text-espresso ring-1 ring-crust/30',
+            'goal-crust-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer border-oat bg-cream text-slateInk hover:border-crust/60'],
+          ['.goal-crumb-btn', 'crumb', state.goal.crumb,
+            'goal-crumb-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer border-crust bg-crustLight text-espresso ring-1 ring-crust/30 flex items-center justify-between gap-2',
+            'goal-crumb-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer border-oat bg-cream text-slateInk hover:border-crust/60 flex items-center justify-between gap-2'],
+          ['.goal-acidity-btn', 'acidity', state.goal.acidity,
+            'goal-acidity-btn py-2 px-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer border-crust bg-crust text-surface shadow-2xs',
+            'goal-acidity-btn py-2 px-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer border-oat bg-cream text-slateInk hover:border-crust/60'],
+          ['.goal-schedule-btn', 'schedule', state.goal.schedule,
+            'goal-schedule-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer border-crust bg-crustLight text-espresso ring-1 ring-crust/30',
+            'goal-schedule-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer border-oat bg-cream text-slateInk hover:border-crust/60']
+        ];
+        groups.forEach(([selector, key, value, activeCls, inactiveCls]) => {
+          document.querySelectorAll(selector).forEach((b) => {
+            b.className = b.dataset[key] === value ? activeCls : inactiveCls;
+          });
+        });
+      }
+
+      // Übernimmt gespeicherte Eingaben (recipe.inputs) in Zustand und Oberfläche.
+      // Gibt false zurück, wenn das Rezept keine Eingaben enthält (ältere Einträge).
+      function restoreRecipeInputs(recipe) {
+        const inputs = recipe && recipe.inputs;
+        if (!inputs || (inputs.mode !== 'goal' && inputs.mode !== 'ingredients')) return false;
+
+        if (inputs.ovenKey && OVEN_PROFILES[inputs.ovenKey]) {
+          state.ovenKey = inputs.ovenKey;
+          document.getElementById('ovenSelect').value = inputs.ovenKey;
+        }
+
+        if (inputs.mode === 'goal' && inputs.goal) {
+          state.goal = { ...state.goal, ...inputs.goal };
+          syncGoalOptionsUI();
+        } else if (inputs.mode === 'ingredients' && inputs.ingredients) {
+          const ing = JSON.parse(JSON.stringify(inputs.ingredients));
+          state.ingredients = { ...state.ingredients, ...ing };
+          syncIngredientInputs();
+        }
+
+        switchMode(inputs.mode);
+        return true;
       }
 
       function init() {
