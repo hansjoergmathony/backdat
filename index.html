@@ -717,8 +717,11 @@
               <button type="button" data-minutes="45" data-label="45m Gare" class="timer-preset-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-sand hover:bg-oat text-espresso cursor-pointer transition-colors">
                 45m Gare
               </button>
-              <button type="button" data-minutes="15" data-label="15m Anbacken" class="timer-preset-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-sand hover:bg-oat text-espresso cursor-pointer transition-colors">
-                15m Anbacken
+              <button type="button" data-minutes="20" data-label="20m Deckel" class="timer-preset-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-sand hover:bg-oat text-espresso cursor-pointer transition-colors">
+                20m Deckel
+              </button>
+              <button type="button" data-minutes="10" data-label="10m Schwaden" class="timer-preset-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-sand hover:bg-oat text-espresso cursor-pointer transition-colors">
+                10m Schwaden
               </button>
             </div>
 
@@ -845,21 +848,39 @@
           label: 'Gusseisentopf (ca. 10 % Verlust)',
           shortLabel: 'Gusseisentopf (ca. 10 % Verlust)',
           lossRate: 0.10,
-          steamNote: 'Im Gusseisentopf bildet sich eigener Dampf; Deckel nach ca. 18–20 min für kräftige Bräunung abnehmen.'
+          steamNote: 'Im geschlossenen Topf backt der Teig im eigenen Dampf – zusätzliches Schwaden ist nicht nötig. Deckel nach ca. 20 min für kräftige Bräunung abnehmen.',
+          bakeStep: {
+            title: '5. Backen im Gusseisentopf (mit Deckel, dann offen)',
+            timerMinutes: 20,
+            timerLabel: '20m Deckel',
+            desc: (start, end) => `Topf samt Deckel im Ofen mind. 45 min bei ${start} vorheizen. Teigling auf Backpapier einschneiden, mit dem Papier in den heißen Topf heben (Vorsicht, heiß!), Deckel schließen und ca. 20 min bei ${start} backen – zusätzlicher Dampf ist nicht nötig. Deckel abnehmen, auf ${end} senken und offen fertig backen, bis die Kruste kräftig gebräunt ist (Klopfprobe: hohl).`
+          }
         },
         baking_steel: {
           id: 'baking_steel',
           label: 'Backstahl / Stein (ca. 12 % Verlust)',
           shortLabel: 'Backstahl / Stein (ca. 12 % Verlust)',
           lossRate: 0.12,
-          steamNote: 'Backstahl/-stein mind. 40 min vorheizen und beim Einschießen kräftig schwaden.'
+          steamNote: 'Backstahl/-stein gut durchheizen und beim Einschießen kräftig schwaden; Dampf nach ca. 10 min ablassen, damit die Kruste trocken ausbacken kann.',
+          bakeStep: {
+            title: '5. Backen auf Stahl/Stein mit Schwaden',
+            timerMinutes: 10,
+            timerLabel: '10m Schwaden',
+            desc: (start, end) => `Backstahl bzw. -stein mind. 45 min (Stein besser 60 min) bei ${start} vorheizen, ein ofenfestes Gefäß für Wasser mit aufheizen. Teigling einschneiden, zügig einschießen und sofort schwaden (ca. 200 ml Wasser ins heiße Gefäß). Nach ca. 10 min Ofentür kurz weit öffnen, Dampf ablassen, auf ${end} senken und fertig backen (Klopfprobe: hohl).`
+          }
         },
         sheet_steam: {
           id: 'sheet_steam',
           label: 'Haushaltsblech + Dampf (ca. 14 % Verlust)',
           shortLabel: 'Haushaltsblech + Dampf (ca. 14 % Verlust)',
           lossRate: 0.14,
-          steamNote: 'Etwas höherer Feuchtigkeitsverlust im offenen Ofenraum; zügig einschießen und gut bedampfen.'
+          steamNote: 'Etwas höherer Feuchtigkeitsverlust im offenen Ofenraum; zügig einschießen und gut bedampfen.',
+          bakeStep: {
+            title: '5. Backen auf dem Blech mit Schwaden',
+            timerMinutes: 10,
+            timerLabel: '10m Schwaden',
+            desc: (start, end) => `Ofen mit umgedrehtem Blech und einem ofenfesten Gefäß für Wasser mind. 30 min bei ${start} vorheizen. Teigling einschneiden, zügig aufs heiße Blech setzen, 200–250 ml Wasser (oder Eiswürfel) ins Gefäß geben und Tür sofort schließen. Nach ca. 10 min Tür 30–60 s öffnen, Dampf ablassen, auf ${end} senken und fertig backen (Klopfprobe: hohl).`
+          }
         }
       };
 
@@ -923,9 +944,64 @@
           const raw = localStorage.getItem(STORAGE_KEY_RECIPES);
           if (!raw) return [];
           const parsed = JSON.parse(raw);
-          return Array.isArray(parsed) ? parsed : [];
+          return Array.isArray(parsed) ? parsed.map(withFreshSteps) : [];
         } catch (e) {
           return [];
+        }
+      }
+
+      // Leitet die Ablauf-Optionen eines gespeicherten Rezepts her. Neuere Einträge
+      // haben stepOptions; ältere werden aus Eingaben, Ofen-Label und altem Ablauf erschlossen.
+      function deriveStepOptions(recipe) {
+        if (recipe.stepOptions && OVEN_PROFILES[recipe.stepOptions.ovenKey]) return recipe.stepOptions;
+        const inputs = recipe.inputs || {};
+        const oldSteps = Array.isArray(recipe.steps) ? recipe.steps : [];
+        const oldStep = (id) => oldSteps.find((st) => st && st.id === id) || {};
+
+        let ovenKey = inputs.ovenKey && OVEN_PROFILES[inputs.ovenKey] ? inputs.ovenKey : null;
+        if (!ovenKey) {
+          ovenKey = Object.keys(OVEN_PROFILES).find((k) =>
+            OVEN_PROFILES[k].shortLabel === recipe.ovenLabel || OVEN_PROFILES[k].label === recipe.ovenLabel
+          ) || 'dutch_oven';
+        }
+
+        let schedule;
+        let crust;
+        if (recipe.mode === 'ingredients') {
+          schedule = 'cold_overnight';
+          crust = 'chestnut';
+        } else {
+          const goal = inputs.goal || {};
+          schedule = goal.schedule ||
+            (/Kaltgare/.test(oldStep('step_4').title || '') ? 'cold_overnight' : 'same_day');
+          const range = oldStep('step_5').durationText || '';
+          crust = goal.crust ||
+            (range === '45–55 min' ? 'rustic_dark' : range === '35–42 min' ? 'light_gold' : 'chestnut');
+        }
+
+        const hasRye = /Roggen/.test(oldStep('step_2').desc || '');
+        return { schedule, crust, hasRye, ovenKey };
+      }
+
+      // Frühere Ofen-Hinweise, die in gespeicherten Rezepten durch den aktuellen ersetzt werden
+      const LEGACY_STEAM_NOTES = [
+        'Im Gusseisentopf bildet sich eigener Dampf; Deckel nach ca. 18–20 min für kräftige Bräunung abnehmen.',
+        'Backstahl/-stein mind. 40 min vorheizen und beim Einschießen kräftig schwaden.'
+      ];
+
+      // Gespeicherte Rezepte bekommen beim Laden einen neu erzeugten Küchen-Ablauf
+      // (Zahlen bleiben aus dem Snapshot), damit Korrekturen am Ablauf auch dort greifen.
+      function withFreshSteps(recipe) {
+        if (!recipe || typeof recipe !== 'object') return recipe;
+        try {
+          const stepOptions = deriveStepOptions(recipe);
+          const steamNote = OVEN_PROFILES[stepOptions.ovenKey].steamNote;
+          const notes = Array.isArray(recipe.notes)
+            ? recipe.notes.map((n) => (LEGACY_STEAM_NOTES.includes(n) ? steamNote : n))
+            : recipe.notes;
+          return { ...recipe, stepOptions, notes, steps: buildSteps(stepOptions) };
+        } catch (e) {
+          return recipe;
         }
       }
 
@@ -1622,10 +1698,17 @@
             ovenKey: state.ovenKey,
             goal: { ...state.goal }
           },
+          stepOptions: {
+            schedule: state.goal.schedule,
+            crust: state.goal.crust,
+            hasRye: ryeShare > 0.15,
+            ovenKey: state.ovenKey
+          },
           steps: buildSteps({
             schedule: state.goal.schedule,
             crust: state.goal.crust,
-            hasRye: ryeShare > 0.15
+            hasRye: ryeShare > 0.15,
+            ovenKey: state.ovenKey
           })
         };
       }
@@ -1995,10 +2078,17 @@
             ovenKey: state.ovenKey,
             ingredients: JSON.parse(JSON.stringify(state.ingredients))
           },
+          stepOptions: {
+            schedule: 'cold_overnight',
+            crust: 'chestnut',
+            hasRye: res.ryeShare > 0.15,
+            ovenKey: state.ovenKey
+          },
           steps: buildSteps({
             schedule: 'cold_overnight',
             crust: 'chestnut',
-            hasRye: res.ryeShare > 0.15
+            hasRye: res.ryeShare > 0.15,
+            ovenKey: state.ovenKey
           })
         };
       }
@@ -2006,7 +2096,8 @@
       // =========================================================================
       // 6. KÜCHEN-ABLAUF GENERIEREN
       // =========================================================================
-      function buildSteps({ schedule, crust, hasRye }) {
+      function buildSteps({ schedule, crust, hasRye, ovenKey }) {
+        const oven = OVEN_PROFILES[ovenKey] || OVEN_PROFILES.dutch_oven;
         const startTemp = crust === 'rustic_dark' ? '255 °C' : crust === 'light_gold' ? '235 °C' : '250 °C';
         const endTemp = crust === 'rustic_dark' ? '205 °C' : crust === 'light_gold' ? '195 °C' : '210 °C';
         const bakeRange = crust === 'rustic_dark' ? '45–55 min' : crust === 'light_gold' ? '35–42 min' : '40–48 min';
@@ -2062,11 +2153,11 @@
 
         steps.push({
           id: 'step_5',
-          title: '5. Backen mit Dampf & Temperaturkurve',
+          title: oven.bakeStep.title,
           durationText: bakeRange,
-          timerMinutes: 15,
-          timerLabel: '15m Anbacken',
-          desc: `Ofen gründlich vorheizen. Teigling einschneiden, mit Dampf bei ${startTemp} anbacken (ca. 15 min), Dampf ablassen, auf ${endTemp} senken und fertig backen (Klopfprobe: hohl).`
+          timerMinutes: oven.bakeStep.timerMinutes,
+          timerLabel: oven.bakeStep.timerLabel,
+          desc: oven.bakeStep.desc(startTemp, endTemp)
         });
 
         return steps;
