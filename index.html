@@ -144,7 +144,7 @@
 <body class="min-h-screen antialiased selection:bg-crust/20 selection:text-crustDark">
 
   <!-- Toast-Mitteilungsleiste (ohne alert()) -->
-  <div id="toastBanner" class="fixed bottom-4 right-4 z-50 hidden max-w-sm rounded-xl bg-espresso text-surface px-4 py-3 text-xs sm:text-sm font-medium shadow-lg border border-oat/20 transition-all">
+  <div id="toastBanner" role="status" aria-live="polite" class="fixed bottom-4 right-4 z-50 hidden max-w-sm rounded-xl bg-espresso text-surface px-4 py-3 text-xs sm:text-sm font-medium shadow-lg border border-oat/20 transition-all">
     <span id="toastMessage">Gespeichert</span>
   </div>
 
@@ -875,7 +875,8 @@
           remainingSeconds: 15 * 60,
           label: '15m Autolyse',
           running: false,
-          intervalId: null
+          intervalId: null,
+          endAt: null
         }
       };
 
@@ -883,7 +884,7 @@
       // 3. HILFSFUNKTIONEN (TOAST & STORAGE)
       // =========================================================================
       let toastTimeout = null;
-      function showToast(message) {
+      function showToast(message, durationMs = 2800) {
         const banner = document.getElementById('toastBanner');
         const textEl = document.getElementById('toastMessage');
         textEl.textContent = message;
@@ -891,7 +892,7 @@
         if (toastTimeout) clearTimeout(toastTimeout);
         toastTimeout = setTimeout(() => {
           banner.classList.add('hidden');
-        }, 2800);
+        }, durationMs);
       }
 
       function loadSavedRecipes() {
@@ -1462,11 +1463,20 @@
         const factor = (doughAusbeutePlanned / 100) + 0.02;
         const totalFlour = Math.max(200, Math.round(targetDoughWeight / factor));
 
+        // Sauerteig-ASG (100 % Hydratation / TA 200 -> 50 % Mehl, 50 % Wasser).
+        // Das ASG-Mehl gehört zum Gesamtmehl (Basis 100 %). Die Mehlmischung wird deshalb
+        // nur auf das restliche Mehl verteilt. ASG auf gerade Grammzahl runden, damit
+        // Mehl- und Wasseranteil ganze Gramm sind.
+        const starterGrams = Math.round((totalFlour * starterPct) / 200) * 2;
+        const starterFlourPart = starterGrams / 2;
+        const starterWaterPart = starterGrams / 2;
+        const mixFlour = totalFlour - starterFlourPart;
+
         let allocatedFlour = 0;
         const flourItems = flourMix.map((item, idx) => {
           const grams = idx === flourMix.length - 1
-            ? totalFlour - allocatedFlour
-            : Math.round(totalFlour * item.ratio);
+            ? mixFlour - allocatedFlour
+            : Math.round(mixFlour * item.ratio);
           allocatedFlour += grams;
           const cat = FLOUR_CATALOG[item.flourKey];
           return {
@@ -1477,20 +1487,16 @@
           };
         });
 
-        // Sauerteig-ASG (100 % Hydratation / TA 200 -> 50 % Mehl, 50 % Wasser)
-        const starterGrams = Math.round((totalFlour * starterPct) / 100);
-        const starterFlourPart = starterGrams * 0.5;
-        const starterWaterPart = starterGrams * 0.5;
-
         const totalWaterTarget = Math.round((totalFlour * targetHydration) / 100);
-        const addedWaterMl = Math.max(40, totalWaterTarget - Math.round(starterWaterPart));
-        const effectiveTotalWater = addedWaterMl + Math.round(starterWaterPart);
+        const addedWaterMl = Math.max(40, totalWaterTarget - starterWaterPart);
+        const effectiveTotalWater = addedWaterMl + starterWaterPart;
         const actualHydration = Math.round((effectiveTotalWater / totalFlour) * 100);
         const actualTA = 100 + actualHydration;
 
         const saltGrams = Math.round(totalFlour * 0.02 * 2) / 2;
 
-        const actualDoughWeight = Math.round(totalFlour + effectiveTotalWater + saltGrams + yeastGrams);
+        // Teiggewicht = Summe aller Zutaten der Einwaage-Tabelle
+        const actualDoughWeight = Math.round(mixFlour + starterGrams + addedWaterMl + saltGrams + yeastGrams);
         const actualBreadWeight = Math.round(actualDoughWeight * (1 - oven.lossRate));
 
         const rows = [
@@ -1499,7 +1505,7 @@
             name: 'Sauerteig-Anstellgut (TA 200 / 1:1)',
             grams: starterGrams,
             bakerPct: ((starterGrams / totalFlour) * 100).toFixed(1),
-            note: `Enthält ca. ${Math.round(starterFlourPart)} g Mehl & ${Math.round(starterWaterPart)} g Wasser`
+            note: `Enthält ${starterFlourPart} g Mehl (zählt zum Gesamtmehl) & ${starterWaterPart} g Wasser`
           },
           {
             name: 'Wasser (Schüttwasser, ca. 25–27 °C)',
@@ -2188,15 +2194,28 @@
         document.getElementById('timerToggleBtn').textContent = state.timer.running ? 'Pause' : 'Start';
       }
 
+      // Der Timer rechnet mit einem festen Endzeitpunkt statt Sekunden-Ticks zu zählen.
+      // Browser drosseln Intervalle in Hintergrund-Tabs bzw. pausieren sie bei gesperrtem
+      // Bildschirm; die Restzeit stimmt so trotzdem, sobald die Seite wieder sichtbar ist.
+      function syncRemainingFromEnd() {
+        if (state.timer.running && state.timer.endAt) {
+          state.timer.remainingSeconds = Math.max(0, Math.ceil((state.timer.endAt - Date.now()) / 1000));
+        }
+      }
+
       function stopTimer() {
+        syncRemainingFromEnd();
         if (state.timer.intervalId) {
           clearInterval(state.timer.intervalId);
           state.timer.intervalId = null;
         }
         state.timer.running = false;
+        state.timer.endAt = null;
+        releaseWakeLock();
       }
 
       function setTimer(minutes, label, autoStart = false) {
+        stopAlarm();
         stopTimer();
         state.timer.totalSeconds = minutes * 60;
         state.timer.remainingSeconds = minutes * 60;
@@ -2205,33 +2224,165 @@
         if (autoStart) startTimer();
       }
 
+      function tickTimer() {
+        if (!state.timer.running) return;
+        syncRemainingFromEnd();
+        renderTimer();
+        if (state.timer.remainingSeconds <= 0) {
+          stopTimer();
+          renderTimer();
+          onTimerFinished();
+        }
+      }
+
       function startTimer() {
         if (state.timer.running) return;
+        stopAlarm();
+        unlockAudio();
+        requestNotificationPermission();
         if (state.timer.remainingSeconds <= 0) {
           state.timer.remainingSeconds = state.timer.totalSeconds;
         }
+        state.timer.endAt = Date.now() + state.timer.remainingSeconds * 1000;
         state.timer.running = true;
+        requestWakeLock();
         renderTimer();
-
-        state.timer.intervalId = setInterval(() => {
-          if (state.timer.remainingSeconds > 0) {
-            state.timer.remainingSeconds -= 1;
-            renderTimer();
-          } else {
-            stopTimer();
-            renderTimer();
-            showToast(`Timer „${state.timer.label}“ ist abgelaufen!`);
-          }
-        }, 1000);
+        state.timer.intervalId = setInterval(tickTimer, 250);
       }
 
       function addTimerSeconds(deltaSec) {
-        state.timer.remainingSeconds = Math.max(0, state.timer.remainingSeconds + deltaSec);
+        stopAlarm();
+        if (state.timer.running && state.timer.endAt) {
+          state.timer.endAt = Math.max(Date.now(), state.timer.endAt + deltaSec * 1000);
+          syncRemainingFromEnd();
+        } else {
+          state.timer.remainingSeconds = Math.max(0, state.timer.remainingSeconds + deltaSec);
+        }
         if (state.timer.remainingSeconds > state.timer.totalSeconds) {
           state.timer.totalSeconds = state.timer.remainingSeconds;
         }
         renderTimer();
       }
+
+      // --- Signal beim Ablauf: Ton, Vibration, Systemmitteilung, Tab-Titel ---
+      let audioCtx = null;
+      let alarmIntervalId = null;
+      let alarmRounds = 0;
+      let titleBeforeAlarm = null;
+
+      // Mobile Browser erlauben Audio erst nach einer Nutzeraktion: beim Start entsperren.
+      function unlockAudio() {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        try {
+          if (!audioCtx) audioCtx = new Ctx();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+        } catch (e) {
+          audioCtx = null;
+        }
+      }
+
+      function playBeeps() {
+        if (!audioCtx) return;
+        try {
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          const now = audioCtx.currentTime;
+          [0, 0.35, 0.7].forEach((offset) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = 880;
+            gain.gain.setValueAtTime(0.0001, now + offset);
+            gain.gain.exponentialRampToValueAtTime(0.3, now + offset + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.25);
+            osc.connect(gain).connect(audioCtx.destination);
+            osc.start(now + offset);
+            osc.stop(now + offset + 0.27);
+          });
+        } catch (e) {
+          // Ton ist nur ein Zusatz; Toast und Titel reichen als Hinweis.
+        }
+      }
+
+      function requestNotificationPermission() {
+        if (!('Notification' in window) || Notification.permission !== 'default') return;
+        try {
+          const result = Notification.requestPermission();
+          if (result && typeof result.catch === 'function') result.catch(() => {});
+        } catch (e) {
+          // Ältere Safari-Versionen: Callback-API, Fehler ignorieren.
+        }
+      }
+
+      function showTimerNotification(message) {
+        if (!('Notification' in window) || Notification.permission !== 'granted') return;
+        try {
+          new Notification('Backdat Küchen-Timer', { body: message, tag: 'backdat-timer' });
+        } catch (e) {
+          // Mobile Browser erlauben Notification() teils nur über einen Service Worker.
+        }
+      }
+
+      function onTimerFinished() {
+        const message = `Timer „${state.timer.label}“ ist abgelaufen!`;
+        showToast(message, 10000);
+        showTimerNotification(message);
+        if (typeof navigator.vibrate === 'function') navigator.vibrate([400, 200, 400, 200, 400]);
+        if (titleBeforeAlarm === null) titleBeforeAlarm = document.title;
+        document.title = `⏰ ${message}`;
+        // Signal bis zu 5× wiederholen, bis der Timer bedient wird
+        alarmRounds = 0;
+        playBeeps();
+        alarmIntervalId = setInterval(() => {
+          alarmRounds += 1;
+          if (alarmRounds >= 5) {
+            stopAlarm(false);
+            return;
+          }
+          playBeeps();
+        }, 3000);
+      }
+
+      function stopAlarm(restoreTitle = true) {
+        if (alarmIntervalId) {
+          clearInterval(alarmIntervalId);
+          alarmIntervalId = null;
+        }
+        if (restoreTitle && titleBeforeAlarm !== null) {
+          document.title = titleBeforeAlarm;
+          titleBeforeAlarm = null;
+        }
+      }
+
+      // --- Bildschirm wach halten, solange der Timer läuft (wo unterstützt) ---
+      let wakeLock = null;
+      async function requestWakeLock() {
+        if (!('wakeLock' in navigator) || wakeLock) return;
+        try {
+          wakeLock = await navigator.wakeLock.request('screen');
+          wakeLock.addEventListener('release', () => {
+            wakeLock = null;
+          });
+        } catch (e) {
+          wakeLock = null;
+        }
+      }
+
+      function releaseWakeLock() {
+        if (wakeLock) {
+          wakeLock.release().catch(() => {});
+          wakeLock = null;
+        }
+      }
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible') return;
+        // Nach Rückkehr sofort die echte Restzeit zeigen (bzw. Ablauf melden)
+        tickTimer();
+        // Der Browser gibt den Wake Lock beim Verlassen der Seite frei
+        if (state.timer.running) requestWakeLock();
+        if (!alarmIntervalId && titleBeforeAlarm !== null) stopAlarm();
+      });
 
       // =========================================================================
       // 9. EVENT-BINDINGS & INITIALISIERUNG
@@ -2425,6 +2576,7 @@
 
         // Timer-Buttons
         document.getElementById('timerToggleBtn').addEventListener('click', () => {
+          stopAlarm();
           if (state.timer.running) {
             stopTimer();
             renderTimer();
@@ -2442,6 +2594,7 @@
         });
 
         document.getElementById('timerResetBtn').addEventListener('click', () => {
+          stopAlarm();
           stopTimer();
           state.timer.remainingSeconds = state.timer.totalSeconds;
           renderTimer();
