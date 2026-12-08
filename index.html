@@ -1598,35 +1598,34 @@
 
         const activeFlours = rawFlours.filter((f) => f.grams > 0);
         const baseFlourGrams = activeFlours.reduce((sum, f) => sum + f.grams, 0);
-        const starterGrams = Math.max(0, Number(state.ingredients.starterGrams) || 0);
+        let starterGrams = Math.max(0, Number(state.ingredients.starterGrams) || 0);
         const yeastGrams = Math.max(0, Number(state.ingredients.yeastGrams) || 0);
         let waterMl = Math.max(0, Number(state.ingredients.waterMl) || 0);
         let saltGrams = Math.max(0, Number(state.ingredients.saltGrams) || 0);
 
         // ASG (100 % Hydratation / TA 200) -> 50 % Mehl, 50 % Wasser
-        const starterFlour = starterGrams * 0.5;
-        const starterWater = starterGrams * 0.5;
+        let starterFlour = starterGrams * 0.5;
+        let starterWater = starterGrams * 0.5;
 
         let totalFlour = baseFlourGrams + starterFlour;
         let totalWater = waterMl + starterWater;
 
         let weightedHydrationTarget = 72;
-        let ryeGrams = starterFlour * 0.5;
+        let baseRyeGrams = 0;
         let speltGrams = 0;
 
         if (baseFlourGrams > 0) {
           let hydSum = 0;
           activeFlours.forEach((f) => {
             hydSum += f.grams * f.catalog.baseHydration;
-            if (f.catalog.grain === 'rye') ryeGrams += f.grams;
+            if (f.catalog.grain === 'rye') baseRyeGrams += f.grams;
             if (f.catalog.grain === 'spelt') speltGrams += f.grams;
           });
           weightedHydrationTarget = Math.round(hydSum / baseFlourGrams);
         }
 
-        const recommendedTotalWater = Math.round((totalFlour * weightedHydrationTarget) / 100);
-        const recommendedAddedWater = Math.max(0, recommendedTotalWater - Math.round(starterWater));
-        const waterDeltaMl = recommendedAddedWater - waterMl;
+        // ASG-Mehl wird zur Hälfte als Roggen gerechnet
+        const ryeGrams = baseRyeGrams + starterFlour * 0.5;
 
         const ryeShare = totalFlour > 0 ? ryeGrams / totalFlour : 0;
         const speltShare = totalFlour > 0 ? speltGrams / totalFlour : 0;
@@ -1643,14 +1642,25 @@
         }
 
         // Roggen & Versäuerung
+        // Läuft vor der Wasserempfehlung, weil ein erhöhter ASG Mehl und Wasser verändert.
         if (ryeShare >= 0.25 && starterPct < 15 && yeastGrams === 0) {
-          const suggestedStarter = Math.round(totalFlour * 0.20);
+          // Ziel: ASG ≈ 20 % vom Gesamtmehl nach der Anpassung.
+          // Gesamtmehl = Basismehl + ASG / 2  =>  ASG = 0,2 · Basismehl / 0,9
+          const suggestedStarter = Math.round((baseFlourGrams * 0.20) / 0.9);
+          const willApply = applySuggestions && suggestedStarter > starterGrams;
           hints.push({
             type: 'warn',
-            text: `Roggenanteil ca. ${Math.round(ryeShare * 100)} % bei nur ${starterPct.toFixed(0)} % ASG: Für stabile Krume und Schnittfestigkeit werden ca. 15–25 % Sauerteig (z. B. ${suggestedStarter} g ASG) empfohlen.`
+            text: willApply
+              ? `Roggenanteil ca. ${Math.round(ryeShare * 100)} % bei nur ${starterPct.toFixed(0)} % ASG: Für stabile Krume und Schnittfestigkeit wurde der Sauerteig auf ca. 20 % (${suggestedStarter} g ASG) angehoben.`
+              : `Roggenanteil ca. ${Math.round(ryeShare * 100)} % bei nur ${starterPct.toFixed(0)} % ASG: Für stabile Krume und Schnittfestigkeit werden ca. 15–25 % Sauerteig (z. B. ${suggestedStarter} g ASG) empfohlen.`
           });
-          if (applySuggestions && suggestedStarter > starterGrams) {
-            adjustments.push(`Sauerteig-ASG auf ${suggestedStarter} g für ausreichende Roggen-Versäuerung erhöht.`);
+          if (willApply) {
+            adjustments.push(`Sauerteig-ASG von ${starterGrams} g auf ${suggestedStarter} g für ausreichende Roggen-Versäuerung erhöht.`);
+            starterGrams = suggestedStarter;
+            starterFlour = starterGrams * 0.5;
+            starterWater = starterGrams * 0.5;
+            totalFlour = baseFlourGrams + starterFlour;
+            totalWater = waterMl + starterWater;
           }
         } else if (ryeShare >= 0.20) {
           hints.push({
@@ -1658,6 +1668,11 @@
             text: `Roggenanteil ca. ${Math.round(ryeShare * 100)} %: Auf aktiven, gut gereiften Sauerteig achten, um Verkleisterungsfehler zu vermeiden.`
           });
         }
+
+        // Wasserempfehlung (nach etwaiger ASG-Anpassung)
+        const recommendedTotalWater = Math.round((totalFlour * weightedHydrationTarget) / 100);
+        const recommendedAddedWater = Math.max(0, recommendedTotalWater - Math.round(starterWater));
+        const waterDeltaMl = recommendedAddedWater - waterMl;
 
         // Empfindlicher Dinkel
         if (speltShare >= 0.30) {
