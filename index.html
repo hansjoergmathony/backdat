@@ -214,9 +214,9 @@
                 id="ovenSelect"
                 class="bg-transparent text-xs sm:text-sm font-medium text-espresso focus:outline-none cursor-pointer pr-1"
               >
-                <option value="dutch_oven" selected>Gusseisentopf (~10 % Verlust)</option>
-                <option value="baking_steel">Backstahl / Stein (~12 % Verlust)</option>
-                <option value="sheet_steam">Haushaltsblech + Dampf (~14 % Verlust)</option>
+                <option value="dutch_oven" selected>Gusseisentopf (ca. 10 % Verlust)</option>
+                <option value="baking_steel">Backstahl / Stein (ca. 12 % Verlust)</option>
+                <option value="sheet_steam">Haushaltsblech + Dampf (ca. 14 % Verlust)</option>
               </select>
             </div>
 
@@ -230,7 +230,7 @@
       <div class="rounded-xl bg-sand/85 border border-oat px-4 py-2.5 text-xs text-slateInk flex flex-wrap items-center justify-between gap-2">
         <span>
           <strong class="font-semibold text-espresso">Fachliche Einordnung:</strong>
-          Ausbackverluste (~10–14 %) und Gärzeiten sind Richtwerte für den Haushaltsofen bei ca. 22 °C Raumtemperatur; Sauerteig-Aktivität, Mehlfrische und Ofenverhalten können Zeiten und Wasseraufnahme beeinflussen.
+          Ausbackverluste (ca. 10–14 %) und Gärzeiten sind Richtwerte für den Haushaltsofen bei ca. 22 °C Raumtemperatur; Sauerteig-Aktivität, Mehlfrische und Ofenverhalten können Zeiten und Wasseraufnahme beeinflussen.
         </span>
         <span class="text-mutedInk font-medium">Zielgewicht = fertiges Brot</span>
       </div>
@@ -494,7 +494,7 @@
               <div class="flex items-center justify-between gap-2">
                 <span class="text-xs font-bold uppercase tracking-wider text-slateInk">Live-Teiganalyse</span>
                 <span id="liveEstimatedBread" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-espresso text-surface">
-                  ~720 g Brot
+                  ca. 720 g Brot
                 </span>
               </div>
               <div id="liveMetricsGrid" class="grid grid-cols-2 gap-2 text-xs">
@@ -549,7 +549,7 @@
                     Zielbasiert
                   </span>
                   <span id="recipeOvenBadge" class="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-sand text-slateInk">
-                    Gusseisentopf (~10 % Verlust)
+                    Gusseisentopf (ca. 10 % Verlust)
                   </span>
                 </div>
                 <h2 id="recipeTitle" class="font-display text-2xl sm:text-3xl font-bold text-espresso mt-2">
@@ -820,22 +820,22 @@
       const OVEN_PROFILES = {
         dutch_oven: {
           id: 'dutch_oven',
-          label: 'Gusseisentopf (~10 % Verlust)',
-          shortLabel: 'Gusseisentopf (~10 % Verlust)',
+          label: 'Gusseisentopf (ca. 10 % Verlust)',
+          shortLabel: 'Gusseisentopf (ca. 10 % Verlust)',
           lossRate: 0.10,
           steamNote: 'Im Gusseisentopf bildet sich eigener Dampf; Deckel nach ca. 18–20 min für kräftige Bräunung abnehmen.'
         },
         baking_steel: {
           id: 'baking_steel',
-          label: 'Backstahl / Stein (~12 % Verlust)',
-          shortLabel: 'Backstahl / Stein (~12 % Verlust)',
+          label: 'Backstahl / Stein (ca. 12 % Verlust)',
+          shortLabel: 'Backstahl / Stein (ca. 12 % Verlust)',
           lossRate: 0.12,
           steamNote: 'Backstahl/-stein mind. 40 min vorheizen und beim Einschießen kräftig schwaden.'
         },
         sheet_steam: {
           id: 'sheet_steam',
-          label: 'Haushaltsblech + Dampf (~14 % Verlust)',
-          shortLabel: 'Haushaltsblech + Dampf (~14 % Verlust)',
+          label: 'Haushaltsblech + Dampf (ca. 14 % Verlust)',
+          shortLabel: 'Haushaltsblech + Dampf (ca. 14 % Verlust)',
           lossRate: 0.14,
           steamNote: 'Etwas höherer Feuchtigkeitsverlust im offenen Ofenraum; zügig einschießen und gut bedampfen.'
         }
@@ -941,7 +941,7 @@
                 <div class="min-w-0">
                   <div class="text-xs font-bold text-espresso truncate">${item.title}</div>
                   <div class="text-[11px] text-mutedInk">
-                    ~${item.actualBreadWeight} g Brot · ${item.hydration} % Hydratation · TA ${item.doughAusbeute}${savedDate ? ` · ${savedDate}` : ''}
+                    ca. ${item.actualBreadWeight} g Brot · ${item.hydration} % Hydratation · TA ${item.doughAusbeute}${savedDate ? ` · ${savedDate}` : ''}
                   </div>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
@@ -1112,7 +1112,7 @@
 
       // Die PDF-Standardschrift kennt nur WinAnsi-Zeichen (Latin-1 plus u. a. – „ “ € …).
       // Alles andere wird ersetzt, damit keine kaputten Zeichen im PDF landen.
-      const PDF_CHAR_MAP = { '→': '->', '≈': '~', '✕': 'x', '≤': '<=', '≥': '>=', '−': '-', ' ': ' ', ' ': ' ' };
+      const PDF_CHAR_MAP = { '→': '->', '≈': 'ca.', '✕': 'x', '≤': '<=', '≥': '>=', '−': '-', ' ': ' ', ' ': ' ' };
       const WIN_ANSI_EXTRA = '€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ';
       function pdfSafe(text) {
         return Array.from(String(text ?? ''))
@@ -1672,7 +1672,7 @@
           if (waterDeltaMl > 20) {
             hints.push({
               type: 'warn',
-              text: `Wasser-Fehlmenge ca. +${waterDeltaMl} ml (vorhanden: ${waterMl} ml, Richtwert: ~${recommendedAddedWater} ml).`
+              text: `Wasser-Fehlmenge ca. +${waterDeltaMl} ml (vorhanden: ${waterMl} ml, Richtwert: ca. ${recommendedAddedWater} ml).`
             });
             if (applySuggestions) {
               waterMl += waterDeltaMl;
@@ -1682,7 +1682,7 @@
             const excessMl = Math.abs(waterDeltaMl);
             hints.push({
               type: 'warn',
-              text: `Wasser-Überschuss ca. ${excessMl} ml (vorhanden: ${waterMl} ml, Richtwert: ~${recommendedAddedWater} ml). Tipp: ${excessMl} ml zurückhalten (Bassinage) oder „Bei Bedarf ergänzbar“-Mehl erhöhen.`
+              text: `Wasser-Überschuss ca. ${excessMl} ml (vorhanden: ${waterMl} ml, Richtwert: ca. ${recommendedAddedWater} ml). Tipp: ${excessMl} ml zurückhalten (Bassinage) oder „Bei Bedarf ergänzbar“-Mehl erhöhen.`
             });
             if (applySuggestions) {
               const varFlourRow = rawFlours.find((f) => f.variable);
@@ -1698,7 +1698,7 @@
           } else {
             hints.push({
               type: 'ok',
-              text: `Wassermenge (${waterMl} ml) liegt im passenden Bereich für das Mehlprofil (~${recommendedAddedWater} ml Richtwert).`
+              text: `Wassermenge (${waterMl} ml) liegt im passenden Bereich für das Mehlprofil (ca. ${recommendedAddedWater} ml Richtwert).`
             });
           }
         }
@@ -1858,7 +1858,7 @@
           {
             id: 'step_3',
             title: '3. Stockgare & Dehnen/Falten',
-            durationText: 'ca. 2,5–3,5 h bei ~22 °C',
+            durationText: 'ca. 2,5–3,5 h bei ca. 22 °C',
             timerMinutes: 45,
             timerLabel: '45m Gare',
             desc: 'In den ersten 90–120 min 3–4× dehnen und falten (alle 30–45 min). Danach bis ca. 40–60 % Volumenanstieg ruhen lassen.'
@@ -1878,7 +1878,7 @@
           steps.push({
             id: 'step_4',
             title: '4. Formen & Stückgare (Heute)',
-            durationText: 'ca. 60–90 min bei ~22 °C',
+            durationText: 'ca. 60–90 min bei ca. 22 °C',
             timerMinutes: 45,
             timerLabel: '45m Gare',
             desc: 'Teigling formen, in das Gärgefäß legen und bis zur deutlichen Lockerung (Fingerdruckprobe federt träge zurück) gehen lassen.'
@@ -1998,7 +1998,7 @@
 
       function updateLiveAnalysis() {
         const res = analyzeIngredientsInput(false);
-        document.getElementById('liveEstimatedBread').textContent = `~${res.estimatedBreadWeight} g Brot`;
+        document.getElementById('liveEstimatedBread').textContent = `ca. ${res.estimatedBreadWeight} g Brot`;
 
         document.getElementById('liveMetricsGrid').innerHTML = `
           <div class="rounded-lg bg-surface border border-oat/80 px-2.5 py-1.5">
