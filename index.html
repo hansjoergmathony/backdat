@@ -419,6 +419,27 @@
               </div>
             </div>
 
+            <!-- Säureprofil (Grundlage der ASG-Empfehlung) -->
+            <div class="space-y-1.5 pt-1">
+              <label class="block text-xs font-bold uppercase tracking-wider text-slateInk">
+                Säureprofil
+              </label>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2" id="ingAcidityOptions">
+                <button type="button" data-acidity="mild" class="ing-acidity-btn py-2 px-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer border-oat bg-cream text-slateInk hover:border-crust/60">
+                  Mild-Aromatisch
+                </button>
+                <button type="button" data-acidity="balanced" class="ing-acidity-btn py-2 px-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer border-crust bg-crust text-surface shadow-2xs">
+                  Ausgewogen-Würzig
+                </button>
+                <button type="button" data-acidity="tangy" class="ing-acidity-btn py-2 px-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer border-oat bg-cream text-slateInk hover:border-crust/60">
+                  Kräftig-Säuerlich
+                </button>
+              </div>
+              <p id="ingAcidityNote" class="text-[11px] text-mutedInk">
+                Richtwert ASG: 12 % / 20 % / 28 % vom Gesamtmehl (inkl. ASG-Mehl).
+              </p>
+            </div>
+
             <!-- Triebmittel -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <div class="bg-cream rounded-xl p-3 border border-oat">
@@ -432,9 +453,10 @@
                   min="0"
                   max="1500"
                   step="5"
-                  value="100"
+                  value="110"
                   class="w-full rounded-lg border border-oat bg-surface px-3 py-1.5 text-sm font-semibold text-espresso focus:outline-none focus:border-crust"
                 />
+                <div id="starterRecommendation" class="text-[11px] mt-1.5 text-mutedInk" aria-live="polite"></div>
               </div>
 
               <div class="bg-cream rounded-xl p-3 border border-oat">
@@ -861,7 +883,8 @@
             { id: 'f1', flourKey: 'dinkel_630', grams: 350, variable: true },
             { id: 'f2', flourKey: 'roggen_1150', grams: 150, variable: false }
           ],
-          starterGrams: 100, // 100 % Hydratation (TA 200) -> 50g Mehl, 50g Wasser
+          starterGrams: 100, // 100 % Hydratation (TA 200) -> 50g Mehl, 50g Wasser; beim Start aus Mehl & Profil berechnet
+          acidity: 'balanced', // Säureprofil für die ASG-Empfehlung
           yeastGrams: 0,
           waterMl: 310,
           saltGrams: 10
@@ -1037,9 +1060,12 @@
             const id = e.target.dataset.loadId;
             const found = recipes.find((r) => r.savedId === id);
             if (found) {
+              const restored = restoreRecipeInputs(found);
               state.completedSteps = {};
               renderRecipe(found);
-              showToast(`„${found.title}“ geladen.`);
+              showToast(restored
+                ? `„${found.title}“ geladen.`
+                : `„${found.title}“ geladen (nur Ansicht, ältere Version ohne Eingaben).`);
             }
           });
         });
@@ -1407,6 +1433,32 @@
       }
 
       // =========================================================================
+      // 3c. SÄUREPROFILE & ASG-EMPFEHLUNG (gemeinsam für beide Modi)
+      // =========================================================================
+      // pct = ASG in % vom Gesamtmehl (inkl. ASG-Mehl, TA 200)
+      const ACIDITY_PROFILES = {
+        mild: { pct: 12, label: 'Mild-Aromatisch' },
+        balanced: { pct: 20, label: 'Ausgewogen-Würzig' },
+        tangy: { pct: 28, label: 'Kräftig-Säuerlich' }
+      };
+      const RYE_MIN_STARTER_PCT = 20; // ASG-Untergrenze bei Roggenanteil ≥ 25 % ohne Hefe
+      const STARTER_TOLERANCE_PP = 3; // OK-Band ± Prozentpunkte
+      const STARTER_INPUT_MAX = 1500; // max-Attribut des ASG-Felds
+
+      function acidityProfile(key) {
+        return ACIDITY_PROFILES[key] || ACIDITY_PROFILES.balanced;
+      }
+
+      // Empfohlenes ASG (g) für das Basismehl ohne ASG-Mehl:
+      // ASG = p · (Basismehl + ASG/2)  =>  ASG = p · Basismehl / (1 − p/2).
+      // Auf 5 g gerundet (passt zum 5-g-Schritt des Eingabefelds).
+      function recommendStarterGrams(baseFlourGrams, pct) {
+        const p = pct / 100;
+        const raw = (p * Math.max(0, baseFlourGrams)) / (1 - p / 2);
+        return Math.round(raw / 5) * 5;
+      }
+
+      // =========================================================================
       // 4. REZEPT-ENGINE: MODUS 1 (ZIELBASIERTE ERSTELLUNG)
       // =========================================================================
       function buildGoalRecipe() {
@@ -1445,16 +1497,9 @@
           ];
         }
 
-        if (state.goal.acidity === 'mild') {
-          starterPct = 12;
-          if (state.goal.schedule === 'same_day') {
-            yeastGrams = targetBreadWeight >= 950 ? 4 : 3;
-          }
-        } else if (state.goal.acidity === 'balanced') {
-          starterPct = 20;
-        } else {
-          // tangy
-          starterPct = 28;
+        starterPct = acidityProfile(state.goal.acidity).pct;
+        if (state.goal.acidity === 'mild' && state.goal.schedule === 'same_day') {
+          yeastGrams = targetBreadWeight >= 950 ? 4 : 3;
         }
 
         // Rückwärtsrechnung über Teigausbeute (TA = 100 + targetHydration) und ca. 2 % Salz:
@@ -1540,11 +1585,6 @@
           even_fine: 'Gleichmäßig & Fein',
           moist_dense: 'Saftig & Dicht'
         };
-        const acidityNames = {
-          mild: 'Mild-Aromatisch',
-          balanced: 'Ausgewogen-Würzig',
-          tangy: 'Kräftig-Säuerlich'
-        };
         const scheduleNames = {
           same_day: 'Heute backen (Same-Day)',
           cold_overnight: 'Übernachtgare (Kaltgare)'
@@ -1567,7 +1607,7 @@
         return {
           mode: 'goal',
           title: `${crustNames[state.goal.crust]} · ${crumbNames[state.goal.crumb]} (${targetBreadWeight} g)`,
-          subtitle: `Säure: ${acidityNames[state.goal.acidity]} · ${scheduleNames[state.goal.schedule]}`,
+          subtitle: `Säure: ${acidityProfile(state.goal.acidity).label} · ${scheduleNames[state.goal.schedule]}`,
           ovenLabel: oven.shortLabel,
           targetBreadWeight,
           actualBreadWeight,
@@ -1640,6 +1680,18 @@
         const hints = [];
         const adjustments = [];
 
+        // Säureprofil & Zielanteil für die ASG-Bewertung
+        const acidityKey = ACIDITY_PROFILES[state.ingredients.acidity] ? state.ingredients.acidity : 'balanced';
+        const profile = acidityProfile(acidityKey);
+        const ryeNeedsAcid = ryeShare >= 0.25 && yeastGrams === 0;
+        const ryeFloorActive = ryeNeedsAcid && profile.pct < RYE_MIN_STARTER_PCT;
+        const targetStarterPct = ryeFloorActive ? RYE_MIN_STARTER_PCT : profile.pct;
+        const recommendedStarter = Math.min(
+          STARTER_INPUT_MAX,
+          recommendStarterGrams(baseFlourGrams, targetStarterPct)
+        );
+        let ryeRuleHintShown = false;
+
         if (totalFlour === 0) {
           hints.push({
             type: 'warn',
@@ -1652,13 +1704,16 @@
         if (ryeShare >= 0.25 && starterPct < 15 && yeastGrams === 0) {
           // Ziel: ASG ≈ 20 % vom Gesamtmehl nach der Anpassung.
           // Gesamtmehl = Basismehl + ASG / 2  =>  ASG = 0,2 · Basismehl / 0,9
-          const suggestedStarter = Math.round((baseFlourGrams * 0.20) / 0.9);
+          const suggestedStarter = recommendStarterGrams(baseFlourGrams, RYE_MIN_STARTER_PCT);
           const willApply = applySuggestions && suggestedStarter > starterGrams;
+          ryeRuleHintShown = !willApply;
           hints.push({
             type: 'warn',
             text: willApply
               ? `Roggenanteil ca. ${Math.round(ryeShare * 100)} % bei nur ${starterPct.toFixed(0)} % ASG: Für stabile Krume und Schnittfestigkeit wurde der Sauerteig auf ca. 20 % (${suggestedStarter} g ASG) angehoben.`
-              : `Roggenanteil ca. ${Math.round(ryeShare * 100)} % bei nur ${starterPct.toFixed(0)} % ASG: Für stabile Krume und Schnittfestigkeit werden ca. 15–25 % Sauerteig (z. B. ${suggestedStarter} g ASG) empfohlen.`
+              : `Roggenanteil ca. ${Math.round(ryeShare * 100)} % bei nur ${starterPct.toFixed(0)} % ASG: Für stabile Krume und Schnittfestigkeit werden ca. 15–25 % Sauerteig (z. B. ${suggestedStarter} g ASG) empfohlen.` +
+                (recommendedStarter !== suggestedStarter ? ` Für ${profile.label}: ca. ${recommendedStarter} g ASG.` : ''),
+            action: willApply ? undefined : 'applyStarter'
           });
           if (willApply) {
             adjustments.push(`Sauerteig-ASG von ${starterGrams} g auf ${suggestedStarter} g für ausreichende Roggen-Versäuerung erhöht.`);
@@ -1673,6 +1728,63 @@
             type: 'info',
             text: `Roggenanteil ca. ${Math.round(ryeShare * 100)} %: Auf aktiven, gut gereiften Sauerteig achten, um Verkleisterungsfehler zu vermeiden.`
           });
+        }
+
+        // ASG-Bewertung nach Säureprofil (nach etwaiger Roggen-Anhebung, vor der Wasserempfehlung,
+        // weil ASG Mehl und Wasser mitbringt). Bezug: Gesamtmehl inkl. ASG-Mehl wie im Zielmodus.
+        const currentStarterPct = totalFlour > 0 ? (starterGrams / totalFlour) * 100 : 0;
+        let starterStatus = null; // 'ok' | 'low' | 'high' | 'missing' | null (keine Bewertung)
+        if (baseFlourGrams === 0) {
+          if (starterGrams > 0) {
+            hints.push({
+              type: 'warn',
+              text: 'Nur Sauerteig-ASG eingegeben: Bitte Mehl eintragen, damit die ASG-Menge bewertet werden kann.'
+            });
+          }
+        } else if (starterGrams === 0) {
+          // Reiner Hefeteig: kein Säureprofil. Ohne Hefe übernimmt die Triebmittel-Warnung den Vorschlag.
+          if (yeastGrams === 0) starterStatus = 'missing';
+        } else {
+          const deltaPp = currentStarterPct - targetStarterPct;
+          const deltaGrams = recommendedStarter - starterGrams;
+          starterStatus = Math.abs(deltaPp) <= STARTER_TOLERANCE_PP ? 'ok' : deltaPp < 0 ? 'low' : 'high';
+          const pctNow = Math.round(currentStarterPct);
+          const reference = `Richtwert für ${profile.label}: ca. ${recommendedStarter} g ≈ ${targetStarterPct} %`;
+          const extras = [];
+          if (ryeFloorActive) {
+            extras.push(`Wegen Roggenanteil ca. ${Math.round(ryeShare * 100)} % nicht unter ca. ${RYE_MIN_STARTER_PCT} % ASG.`);
+          }
+          if (starterStatus !== 'ok' && deltaGrams !== 0) {
+            extras.push(`Teig dann ca. ${deltaGrams > 0 ? '+' : '−'}${Math.abs(deltaGrams)} g.`);
+          }
+          if (currentStarterPct > 35) {
+            extras.push('Sehr hoher ASG-Anteil: Die Gare läuft schnell, der Teig kann übersäuern.');
+          } else if (currentStarterPct < 5) {
+            extras.push('Sehr wenig ASG: Deutlich längere Gare einplanen.');
+          }
+          if (yeastGrams > 0 && starterStatus !== 'ok') {
+            extras.push('Mit Hefe dient der Sauerteig vor allem dem Aroma.');
+          }
+          const extraText = extras.length ? ' ' + extras.join(' ') : '';
+
+          if (!ryeRuleHintShown) {
+            if (starterStatus === 'ok') {
+              hints.push({
+                type: 'ok',
+                text: `ASG-Menge (${starterGrams} g ≈ ${pctNow} % vom Gesamtmehl) passt zu ${profile.label} (Richtwert ca. ${recommendedStarter} g).${extraText}`
+              });
+            } else {
+              const type = yeastGrams > 0 && currentStarterPct <= 35 ? 'info' : 'warn';
+              const lead = starterStatus === 'low'
+                ? `ASG-Fehlmenge ca. +${Math.abs(deltaGrams)} g`
+                : `ASG-Überschuss ca. ${Math.abs(deltaGrams)} g`;
+              hints.push({
+                type,
+                text: `${lead} (vorhanden: ${starterGrams} g ≈ ${pctNow} %, ${reference}).${extraText}`,
+                action: deltaGrams !== 0 ? 'applyStarter' : undefined
+              });
+            }
+          }
         }
 
         // Wasserempfehlung (nach etwaiger ASG-Anpassung)
@@ -1727,7 +1839,10 @@
         if (starterGrams === 0 && yeastGrams === 0 && totalFlour > 0) {
           hints.push({
             type: 'warn',
-            text: 'Kein Triebmittel (Sauerteig-ASG oder Hefe) angegeben.'
+            text: baseFlourGrams > 0
+              ? `Kein Triebmittel (Sauerteig-ASG oder Hefe) angegeben. Für ${profile.label}: ca. ${recommendedStarter} g ASG.`
+              : 'Kein Triebmittel (Sauerteig-ASG oder Hefe) angegeben.',
+            action: baseFlourGrams > 0 ? 'applyStarter' : undefined
           });
         }
 
@@ -1737,6 +1852,7 @@
         totalFlour = finalBaseFlour + starterFlour;
         totalWater = waterMl + starterWater;
 
+        const finalStarterPct = totalFlour > 0 ? (starterGrams / totalFlour) * 100 : 0;
         const hydration = totalFlour > 0 ? Math.round((totalWater / totalFlour) * 100) : 0;
         const doughAusbeute = totalFlour > 0 ? 100 + hydration : 100;
         const doughWeight = Math.round(finalBaseFlour + waterMl + starterGrams + yeastGrams + saltGrams);
@@ -1744,6 +1860,8 @@
 
         return {
           oven,
+          // Alle Mehlzeilen (inkl. 0 g) mit ggf. angepassten Mengen, ohne Katalogdaten
+          flours: rawFlours.map(({ catalog, ...row }) => row),
           finalActiveFlours,
           finalBaseFlour,
           starterGrams,
@@ -1761,12 +1879,43 @@
           doughWeight,
           estimatedBreadWeight,
           hints,
-          adjustments
+          adjustments,
+          acidityKey,
+          acidityApplicable: starterGrams > 0 || yeastGrams === 0,
+          starterPct: finalStarterPct,
+          starterRecommendation: baseFlourGrams > 0 && starterStatus
+            ? {
+                grams: recommendedStarter,
+                pct: targetStarterPct,
+                label: profile.label,
+                ryeFloor: ryeFloorActive,
+                status: starterStatus
+              }
+            : null
         };
       }
 
-      function buildIngredientsRecipe(applySuggestions = true) {
+      // Übernimmt die von analyzeIngredientsInput(true) angepassten Mengen in den Zustand,
+      // damit Eingabefelder, Live-Analyse, Rezept und gespeicherte inputs übereinstimmen.
+      function applyAnalysisToIngredients(res) {
+        state.ingredients.flours = res.flours.map((row) => ({ ...row }));
+        state.ingredients.starterGrams = res.starterGrams;
+        state.ingredients.waterMl = res.waterMl;
+        state.ingredients.saltGrams = res.saltGrams;
+      }
+
+      // Schreibt state.ingredients in alle Eingabefelder des Zutatenmodus
+      function syncIngredientInputs() {
+        renderFlourRows();
+        document.getElementById('starterInput').value = String(state.ingredients.starterGrams);
+        document.getElementById('yeastInput').value = String(state.ingredients.yeastGrams);
+        document.getElementById('waterInput').value = String(state.ingredients.waterMl);
+        document.getElementById('saltInput').value = String(state.ingredients.saltGrams);
+      }
+
+      function buildIngredientsRecipe(applySuggestions = false, priorAdjustments = []) {
         const res = analyzeIngredientsInput(applySuggestions);
+        const adjustments = [...priorAdjustments, ...res.adjustments];
         const denomFlour = Math.max(1, res.totalFlour);
 
         const rows = [];
@@ -1784,7 +1933,11 @@
             name: 'Sauerteig-ASG (TA 200 / 1:1)',
             grams: res.starterGrams,
             bakerPct: ((res.starterGrams / denomFlour) * 100).toFixed(1),
-            note: `Enthält ca. ${Math.round(res.starterFlour)} g Mehl & ${Math.round(res.starterWater)} g Wasser`
+            note: `Enthält ca. ${Math.round(res.starterFlour)} g Mehl & ${Math.round(res.starterWater)} g Wasser` +
+              ` · ca. ${Math.round(res.starterPct)} % vom Gesamtmehl` +
+              (res.starterRecommendation
+                ? ` · Profil ${res.starterRecommendation.label} (Richtwert ${res.starterRecommendation.grams} g)`
+                : '')
           });
         }
 
@@ -1812,8 +1965,8 @@
         }
 
         const notes = [];
-        if (res.adjustments.length > 0) {
-          notes.push(...res.adjustments.map((a) => `Anpassung im Rezept: ${a}`));
+        if (adjustments.length > 0) {
+          notes.push(...adjustments.map((a) => `Anpassung im Rezept: ${a}`));
         }
         res.hints.forEach((h) => notes.push(h.text));
         notes.push(res.oven.steamNote);
@@ -1826,7 +1979,8 @@
         return {
           mode: 'ingredients',
           title,
-          subtitle: `Geschätztes fertiges Brotgewicht ca. ${res.estimatedBreadWeight} g · Teiggewicht ca. ${res.doughWeight} g`,
+          subtitle: (res.starterGrams > 0 ? `Säure: ${acidityProfile(res.acidityKey).label} · ` : '') +
+            `Geschätztes fertiges Brotgewicht ca. ${res.estimatedBreadWeight} g · Teiggewicht ca. ${res.doughWeight} g`,
           ovenLabel: res.oven.shortLabel,
           targetBreadWeight: res.estimatedBreadWeight,
           actualBreadWeight: res.estimatedBreadWeight,
@@ -2017,6 +2171,44 @@
         });
       }
 
+      function renderStarterRecommendation(res) {
+        const el = document.getElementById('starterRecommendation');
+        const rec = res.starterRecommendation;
+        if (!rec) {
+          el.className = 'text-[11px] mt-1.5 text-mutedInk';
+          el.textContent = res.starterGrams === 0 && res.yeastGrams > 0 ? 'Reiner Hefeteig, kein Säureprofil.' : '';
+          return;
+        }
+        const pctText = res.starterGrams > 0 ? `≈ ${Math.round(res.starterPct)} % vom Gesamtmehl · ` : '';
+        const showApply = rec.grams !== res.starterGrams;
+        el.className = 'text-[11px] mt-1.5 ' + (rec.status === 'ok' ? 'text-sage' : 'text-amberWarn');
+        el.innerHTML = `${pctText}Empfehlung ${rec.label}: <strong>${rec.grams} g</strong>` +
+          (showApply ? ` · <button type="button" class="apply-starter-btn underline font-semibold cursor-pointer">Übernehmen</button>` : '');
+      }
+
+      function syncIngAcidityUI(applicable = true) {
+        document.querySelectorAll('.ing-acidity-btn').forEach((b) => {
+          const active = b.dataset.acidity === state.ingredients.acidity;
+          b.className = (active
+            ? 'ing-acidity-btn py-2 px-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer border-crust bg-crust text-surface shadow-2xs'
+            : 'ing-acidity-btn py-2 px-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer border-oat bg-cream text-slateInk hover:border-crust/60') +
+            (applicable ? '' : ' opacity-50');
+          b.disabled = !applicable;
+        });
+        document.getElementById('ingAcidityNote').textContent = applicable
+          ? 'Richtwert ASG: 12 % / 20 % / 28 % vom Gesamtmehl (inkl. ASG-Mehl).'
+          : 'Ohne Sauerteig kein Säureprofil.';
+      }
+
+      function applyStarterRecommendation() {
+        const rec = analyzeIngredientsInput(false).starterRecommendation;
+        if (!rec) return;
+        state.ingredients.starterGrams = rec.grams;
+        document.getElementById('starterInput').value = String(rec.grams);
+        updateLiveAnalysis();
+        showToast(`Sauerteig-ASG auf ${rec.grams} g gesetzt (${rec.label}).`);
+      }
+
       function updateLiveAnalysis() {
         const res = analyzeIngredientsInput(false);
         document.getElementById('liveEstimatedBread').textContent = `ca. ${res.estimatedBreadWeight} g Brot`;
@@ -2040,6 +2232,9 @@
           </div>
         `;
 
+        renderStarterRecommendation(res);
+        syncIngAcidityUI(res.acidityApplicable);
+
         document.getElementById('liveHintsList').innerHTML = res.hints
           .map((h) => {
             const cls = h.type === 'warn'
@@ -2051,7 +2246,9 @@
             return `
               <div class="rounded-lg border px-2.5 py-1.5 text-[11px] flex items-start gap-2 ${cls}">
                 <span class="font-bold shrink-0">[${tag}]</span>
-                <span>${h.text}</span>
+                <span>${h.text}${h.action === 'applyStarter' && res.starterRecommendation
+                  ? ` <button type="button" class="apply-starter-btn underline font-semibold cursor-pointer whitespace-nowrap">Übernehmen (${res.starterRecommendation.grams} g)</button>`
+                  : ''}</span>
               </div>
             `;
           })
@@ -2542,6 +2739,21 @@
           updateLiveAnalysis();
         });
 
+        // Zutatenmodus: Säureprofil
+        document.querySelectorAll('.ing-acidity-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.ingredients.acidity = btn.dataset.acidity;
+            updateLiveAnalysis();
+          });
+        });
+
+        // „Übernehmen“ der ASG-Empfehlung (Hinweisliste & ASG-Karte, Inhalte werden neu gerendert)
+        ['liveHintsList', 'starterRecommendation'].forEach((id) => {
+          document.getElementById(id).addEventListener('click', (e) => {
+            if (e.target.closest('.apply-starter-btn')) applyStarterRecommendation();
+          });
+        });
+
         ['starterInput', 'yeastInput', 'waterInput', 'saltInput'].forEach((id) => {
           document.getElementById(id).addEventListener('input', (e) => {
             const val = Math.max(0, Number(e.target.value) || 0);
@@ -2555,11 +2767,12 @@
 
         document.getElementById('generateIngredientsBtn').addEventListener('click', () => {
           state.completedSteps = {};
-          const generated = buildIngredientsRecipe(true);
-          renderFlourRows();
-          document.getElementById('waterInput').value = String(
-            Math.max(0, Number(state.ingredients.waterMl) || 0)
-          );
+          // Vorschläge berechnen, in den Zustand und die Felder übernehmen und das Rezept
+          // danach aus den angepassten Werten bauen (keine bereits erledigten Warnungen).
+          const applied = analyzeIngredientsInput(true);
+          applyAnalysisToIngredients(applied);
+          syncIngredientInputs();
+          const generated = buildIngredientsRecipe(false, applied.adjustments);
           updateLiveAnalysis();
           renderRecipe(generated);
           showToast('Passendes Rezept aus deinen Zutaten generiert.');
@@ -2612,6 +2825,10 @@
         // Lokales Speichern
         document.getElementById('saveRecipeBtn').addEventListener('click', () => {
           if (!state.currentRecipe) return;
+          if (!recipeMatchesInputs(state.currentRecipe)) {
+            state.completedSteps = {};
+            renderRecipe(state.mode === 'goal' ? buildGoalRecipe() : buildIngredientsRecipe(false));
+          }
           const existing = loadSavedRecipes();
           const entry = {
             ...state.currentRecipe,
@@ -2625,8 +2842,74 @@
         });
       }
 
+      // Momentaufnahme der Eingaben des aktuellen Modus (gleiche Form wie recipe.inputs)
+      function currentInputsSnapshot() {
+        return state.mode === 'goal'
+          ? { mode: 'goal', ovenKey: state.ovenKey, goal: { ...state.goal } }
+          : { mode: 'ingredients', ovenKey: state.ovenKey, ingredients: JSON.parse(JSON.stringify(state.ingredients)) };
+      }
+
+      function recipeMatchesInputs(recipe) {
+        return !!recipe && !!recipe.inputs &&
+          JSON.stringify(recipe.inputs) === JSON.stringify(currentInputsSnapshot());
+      }
+
+      // Setzt die Ziel-Optionen-Buttons passend zu state.goal
+      function syncGoalOptionsUI() {
+        syncGoalWeightUI(state.goal.breadWeight);
+        const groups = [
+          ['.goal-crust-btn', 'crust', state.goal.crust,
+            'goal-crust-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer border-crust bg-crustLight text-espresso ring-1 ring-crust/30',
+            'goal-crust-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer border-oat bg-cream text-slateInk hover:border-crust/60'],
+          ['.goal-crumb-btn', 'crumb', state.goal.crumb,
+            'goal-crumb-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer border-crust bg-crustLight text-espresso ring-1 ring-crust/30 flex items-center justify-between gap-2',
+            'goal-crumb-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer border-oat bg-cream text-slateInk hover:border-crust/60 flex items-center justify-between gap-2'],
+          ['.goal-acidity-btn', 'acidity', state.goal.acidity,
+            'goal-acidity-btn py-2 px-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer border-crust bg-crust text-surface shadow-2xs',
+            'goal-acidity-btn py-2 px-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer border-oat bg-cream text-slateInk hover:border-crust/60'],
+          ['.goal-schedule-btn', 'schedule', state.goal.schedule,
+            'goal-schedule-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer border-crust bg-crustLight text-espresso ring-1 ring-crust/30',
+            'goal-schedule-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer border-oat bg-cream text-slateInk hover:border-crust/60']
+        ];
+        groups.forEach(([selector, key, value, activeCls, inactiveCls]) => {
+          document.querySelectorAll(selector).forEach((b) => {
+            b.className = b.dataset[key] === value ? activeCls : inactiveCls;
+          });
+        });
+      }
+
+      // Übernimmt gespeicherte Eingaben (recipe.inputs) in Zustand und Oberfläche.
+      // Gibt false zurück, wenn das Rezept keine Eingaben enthält (ältere Einträge).
+      function restoreRecipeInputs(recipe) {
+        const inputs = recipe && recipe.inputs;
+        if (!inputs || (inputs.mode !== 'goal' && inputs.mode !== 'ingredients')) return false;
+
+        if (inputs.ovenKey && OVEN_PROFILES[inputs.ovenKey]) {
+          state.ovenKey = inputs.ovenKey;
+          document.getElementById('ovenSelect').value = inputs.ovenKey;
+        }
+
+        if (inputs.mode === 'goal' && inputs.goal) {
+          state.goal = { ...state.goal, ...inputs.goal };
+          syncGoalOptionsUI();
+        } else if (inputs.mode === 'ingredients' && inputs.ingredients) {
+          const ing = JSON.parse(JSON.stringify(inputs.ingredients));
+          state.ingredients = { ...state.ingredients, acidity: 'balanced', ...ing };
+          syncIngredientInputs();
+        }
+
+        switchMode(inputs.mode);
+        return true;
+      }
+
       function init() {
-        renderFlourRows();
+        // ASG-Vorgabe beim Start aus Mehlmenge und Säureprofil statt fester 100 g
+        const initialBaseFlour = state.ingredients.flours.reduce((s, f) => s + (Number(f.grams) || 0), 0);
+        state.ingredients.starterGrams = recommendStarterGrams(
+          initialBaseFlour,
+          acidityProfile(state.ingredients.acidity).pct
+        );
+        syncIngredientInputs();
         bindEvents();
         updateLiveAnalysis();
         renderTimer();
